@@ -19,6 +19,7 @@ import org.nina.app.ui.NinaApp
 import org.nina.app.sync.DriveSyncCoordinator
 import org.nina.app.backup.AndroidBackupManager
 import org.nina.app.backup.BackupOptions
+import org.nina.app.fonts.FontCatalog
 import org.nina.core.*
 
 class MainActivity : ComponentActivity() {
@@ -51,7 +52,10 @@ class MainActivity : ComponentActivity() {
                 val snapshot = repository.snapshot().let { s -> if (includeAnnotations) s else s.copy(annotations = emptyList(), operations = s.operations.filter { it.entity != SyncEntity.ANNOTATION }, conflicts = s.conflicts.filter { it.entity != SyncEntity.ANNOTATION }) }
                 contentResolver.openOutputStream(it, "wt")?.use { output -> when (exportKind) {
                     "backup" -> AndroidBackupManager(this@MainActivity, repository).export(backupOptions, output)
-                    "report" -> output.write(ReadingReport.html(snapshot).toByteArray(Charsets.UTF_8))
+                    "report" -> output.write(ReadingReport.html(snapshot,
+                        uiFont = assets.open(FontCatalog.resolve(FontCatalog.defaultUiFont).assetPath).use { font -> font.readBytes() },
+                        uiFontLicense = assets.open("fonts/licenses/heebo-OFL.txt").bufferedReader(Charsets.UTF_8).use { license -> license.readText() },
+                    ).toByteArray(Charsets.UTF_8))
                     "notes-markdown" -> output.write(AnnotationExport.markdown(snapshot).toByteArray(Charsets.UTF_8))
                     "notes-html" -> output.write(AnnotationExport.html(snapshot).toByteArray(Charsets.UTF_8))
                 } } ?: error("לא ניתן לכתוב לקובץ הנבחר")
