@@ -22,10 +22,13 @@ class NinaRepository(private val context: Context, databaseName: String = "nina.
     val state: StateFlow<Snapshot> = dao.observeRecords().map { decode(it) }.stateIn(scope, SharingStarted.Eagerly, Snapshot())
     val settings: StateFlow<ReaderSettings> = state.map { it.settings }.stateIn(scope, SharingStarted.Eagerly, ReaderSettings())
 
-    suspend fun snapshot(): Snapshot = decode(dao.records())
-    suspend fun book(id: String): Book? = snapshot().books.find { it.id == id }
-    suspend fun sources(bookId: String): List<FileSource> = snapshot().sources.filter { it.bookId == bookId }
-    suspend fun position(bookId: String): ReadingPosition? = snapshot().positions.filter { it.bookId == bookId }.let { list -> list.find { it.deviceId == deviceId } ?: list.maxByOrNull { it.updatedAt } }
+    suspend fun snapshot(): Snapshot = withContext(Dispatchers.IO) { decode(dao.records()) }
+    suspend fun book(id: String): Book? = withContext(Dispatchers.IO) { dao.record("book", id)?.let { json.decodeFromString<Book>(it.payload) } }
+    suspend fun sources(bookId: String): List<FileSource> = withContext(Dispatchers.IO) { dao.recordsForKind("source").map { json.decodeFromString<FileSource>(it.payload) }.filter { it.bookId == bookId } }
+    suspend fun position(bookId: String): ReadingPosition? = withContext(Dispatchers.IO) {
+        dao.record("position", "$bookId:$deviceId")?.let { json.decodeFromString<ReadingPosition>(it.payload) }
+            ?: dao.recordsForKind("position").map { json.decodeFromString<ReadingPosition>(it.payload) }.filter { it.bookId == bookId }.maxByOrNull { it.updatedAt }
+    }
     suspend fun searchBooks(query: String): Set<String> {
         val tokens = Regex("[\\p{L}\\p{N}]+").findAll(HebrewNormalizer.normalize(query)).map { "\"${it.value}\"*" }.toList()
         return if (tokens.isEmpty()) emptySet() else dao.search(tokens.joinToString(" ")).toSet()
@@ -94,8 +97,15 @@ class NinaRepository(private val context: Context, databaseName: String = "nina.
         // Restored raw records can be newer than their old journal. Publish those changes
         // as causal descendants instead of allowing a stale journal to hide them forever.
         val represented = merged.operations.map { Triple(it.entity, it.entityId, it.value) }.toSet()
+        val heads = merged.operations.filter { it.field == "record" }.groupBy { it.entity to it.entityId }.mapValues { (_, list) -> list.maxWith(compareBy<SyncOperation> { it.version }.thenBy { it.timestamp }.thenBy { it.operationId }) }.toMutableMap()
         suspend fun restored(entity: SyncEntity, id: String, value: String, deleted: Boolean = false) {
-            if (Triple(entity, id, value) !in represented) journal(entity, id, value, deleted)
+            if (Triple(entity, id, value) !in represented) {
+                val last = heads[entity to id]
+                val operation = newOperation(entity, id, value, deleted, last)
+                put("operation", operation.operationId, operation)
+                put("operation-head", "$entity:$id", operation)
+                heads[entity to id] = operation
+            }
         }
         merged.books.forEach { restored(SyncEntity.BOOK, it.id, json.encodeToString(it), it.hidden) }
         merged.positions.forEach { restored(SyncEntity.POSITION, "${it.bookId}:${it.deviceId}", json.encodeToString(it)) }
@@ -137,17 +147,24 @@ class NinaRepository(private val context: Context, databaseName: String = "nina.
     }
 
     private suspend fun journal(entity: SyncEntity, id: String, payload: String, deleted: Boolean = false) {
-        val last = snapshot().operations.filter { it.entity == entity && it.entityId == id }.maxWithOrNull(compareBy<SyncOperation> { it.version }.thenBy { it.timestamp }.thenBy { it.operationId })
-        val operation = SyncOperation(operationId = UUID.randomUUID().toString(), deviceId = deviceId, entity = entity,
+        val last = dao.record("operation-head", "$entity:$id")?.let { json.decodeFromString<SyncOperation>(it.payload) }
+            ?: dao.recordsForKind("operation").map { json.decodeFromString<SyncOperation>(it.payload) }.filter { it.entity == entity && it.entityId == id && it.field == "record" }
+                .maxWithOrNull(compareBy<SyncOperation> { it.version }.thenBy { it.timestamp }.thenBy { it.operationId })
+        val operation = newOperation(entity, id, payload, deleted, last)
+        put("operation", operation.operationId, operation)
+        put("operation-head", "$entity:$id", operation)
+    }
+
+    private fun newOperation(entity: SyncEntity, id: String, payload: String, deleted: Boolean, last: SyncOperation?) =
+        SyncOperation(operationId = UUID.randomUUID().toString(), deviceId = deviceId, entity = entity,
             entityId = id, value = payload, baseVersion = last?.version ?: 0, version = (last?.version ?: 0) + 1,
             timestamp = System.currentTimeMillis(), deleted = deleted, baseOperationId = last?.operationId)
-        put("operation", operation.operationId, operation)
-    }
 
     private suspend inline fun <reified T> put(kind: String, id: String, value: T) = dao.put(StoredRecord(kind, id, json.encodeToString(value)))
 
     private fun decode(rows: List<StoredRecord>): Snapshot {
-        fun <T> items(kind: String, parse: (String) -> T): List<T> = rows.filter { it.kind == kind }.map { parse(it.payload) }
+        val grouped = rows.groupBy { it.kind }
+        fun <T> items(kind: String, parse: (String) -> T): List<T> = grouped[kind].orEmpty().map { parse(it.payload) }
         return Snapshot(books = items("book") { json.decodeFromString<Book>(it) }, sources = items("source") { json.decodeFromString<FileSource>(it) },
             positions = items("position") { json.decodeFromString<ReadingPosition>(it) }, sessions = items("session") { json.decodeFromString<ReadingSession>(it) },
             annotations = items("annotation") { json.decodeFromString<Annotation>(it) }, settings = rows.find { it.kind == "settings" }?.let { json.decodeFromString<ReaderSettings>(it.payload) } ?: ReaderSettings(),
@@ -156,15 +173,17 @@ class NinaRepository(private val context: Context, databaseName: String = "nina.
 
     private suspend fun replace(snapshot: Snapshot) {
         dao.clear()
+        dao.clearAllBookAuthors(); dao.clearAuthors(); dao.clearIndex()
         snapshot.books.forEach { put("book", it.id, it); indexBook(it) }
         snapshot.sources.forEach { put("source", it.id, it) }
         snapshot.positions.forEach { put("position", "${it.bookId}:${it.deviceId}", it) }
         snapshot.sessions.forEach { put("session", it.id, it) }
         snapshot.annotations.forEach { put("annotation", it.id, it) }
         snapshot.operations.forEach { put("operation", it.operationId, it) }
+        snapshot.operations.filter { it.field == "record" }.groupBy { it.entity to it.entityId }.forEach { (key, operations) ->
+            put("operation-head", "${key.first}:${key.second}", operations.maxWith(compareBy<SyncOperation> { it.version }.thenBy { it.timestamp }.thenBy { it.operationId }))
+        }
         snapshot.conflicts.forEach { put("conflict", "${it.entity}:${it.entityId}:${it.field}", it) }
         put("settings", "reader", snapshot.settings)
-        dao.clearIndex()
-        snapshot.books.forEach { dao.index(LibraryFts(it.id, HebrewNormalizer.normalize(listOf(it.title, it.author, it.series, it.tags.joinToString(" ")).joinToString(" ")))) }
     }
 }

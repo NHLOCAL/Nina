@@ -20,6 +20,7 @@ data class BookAuthorRecord(val bookId: String, val authorId: String, val order:
 interface NinaDao {
     @Query("SELECT * FROM records") fun observeRecords(): Flow<List<StoredRecord>>
     @Query("SELECT * FROM records") suspend fun records(): List<StoredRecord>
+    @Query("SELECT * FROM records WHERE kind=:kind") suspend fun recordsForKind(kind: String): List<StoredRecord>
     @Query("SELECT * FROM records WHERE kind=:kind AND id=:id") suspend fun record(kind: String, id: String): StoredRecord?
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun put(record: StoredRecord)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun putAll(records: List<StoredRecord>)
@@ -31,6 +32,8 @@ interface NinaDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun author(record: AuthorRecord)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun bookAuthor(record: BookAuthorRecord)
     @Query("DELETE FROM book_authors WHERE bookId=:bookId") suspend fun clearBookAuthors(bookId: String)
+    @Query("DELETE FROM book_authors") suspend fun clearAllBookAuthors()
+    @Query("DELETE FROM authors") suspend fun clearAuthors()
 }
 
 @Database(entities = [StoredRecord::class, LibraryFts::class, AuthorRecord::class, BookAuthorRecord::class], version = 1, exportSchema = true)
