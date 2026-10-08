@@ -1,0 +1,41 @@
+{
+  "ApkSha256": "8BD66748853DBF075179860EAF980E788D485D9F2516A8829859AAC3DA01BF1E",
+  "PrecedingFullReviewSha256": "35EBFF0B9B9E95287161649E63D2895562B39EC7E47AC8A577E245E768805CBD",
+  "Emulator": "API35 emulator-5554",
+  "ExportMethod": "Actual Settings report action and SAF unique new file",
+  "HtmlFile": "artifacts\\qa\\ac14-material\\final\\Nina-QA-Material-Final-20261009-de64af50.html",
+  "Bytes": 192092,
+  "Method": "Chrome supported automation, loopback-only",
+  "PrecedingViewportChecks": [
+    "1440",
+    "390",
+    "674",
+    "1264"
+  ],
+  "FinalViewportChecks": [
+    "1440",
+    "896"
+  ],
+  "BodyOverflow": false,
+  "LabelsClipped": false,
+  "MediumLastCardWidths": [
+    408.7383728027344,
+    408.7480163574219
+  ],
+  "FontEmbedded": true,
+  "FontLicenseEmbedded": true,
+  "ExternalCssUrls": 0,
+  "ExternalDomResources": 0,
+  "TableFocusRule": true,
+  "PanelFocusRule": true,
+  "ThreePixelOutline": true,
+  "PrintStylesheet": true,
+  "Keyboard": "All4click periods, RTL ArrowLeft/ArrowRight, Home/End selection+focus passed in preceding full review; final JS unchanged",
+  "TableOverflow": "Contained, focusable overflow:auto; full table values retained",
+  "MaterialIssues": [],
+  "Limitations": [
+    "Direct file:// blocked by browser URL policy; no bypass attempted",
+    "Print-media emulation unavailable in supported browser capability set; stylesheet presence checked",
+    "Populated real fixture5books/1session reviewed; final empty-data native export not repeated"
+  ]
+}

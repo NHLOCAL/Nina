@@ -1,0 +1,26 @@
+{
+  "Verdict": "Pass for inspected actual report",
+  "ApkSha256": "F3BC5FC1BE559C00392CD5F65B774E1AC10E6B0A3292A2245BC2E22DDB238035",
+  "ExportMethod": "Actual API35 Settings action and SAF unique new file",
+  "HtmlFile": "artifacts\\qa\\ac14-material\\rtl-final\\Nina-QA-Material-RTL-Final-8c78f52a.html",
+  "HtmlBytes": 192107,
+  "Browser": "Chrome supported CUA automation over loopback",
+  "FinalViewport": "1440x900",
+  "Screenshot": "desktop-1440.jpg",
+  "DomEvidence": "dom-evidence.json",
+  "MetricAlignment": "LTR numeric blocks use text-align:end and visually align right with Hebrew captions",
+  "ChartLabels": "Full date and nina-hebrew labels within cell bounds",
+  "BodyHorizontalOverflow": false,
+  "ExternalResources": 0,
+  "EmbeddedHeebo": true,
+  "EmbeddedOfl": true,
+  "PrecedingFullReview": "../viewport-evidence.json",
+  "PrecedingKeyboardReview": "../keyboard-evidence.json",
+  "PrecedingPolishReview": "../final/viewport-evidence.json",
+  "Limitations": [
+    "Direct file:// browser protocol blocked; no bypass attempted",
+    "Print-media emulation unsupported; print stylesheet presence checked",
+    "Final only metric-value alignment changed; previous responsive/tab review retained rather than repeated"
+  ],
+  "MaterialIssues": []
+}

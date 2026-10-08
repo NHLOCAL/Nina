@@ -1,0 +1,114 @@
+{
+  "capturedUtc": "2026-10-08T23:58:29.6372593+00:00",
+  "suites": [
+    {
+      "area": "core",
+      "tests": 45,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "sourceReports": [
+        "core/build/test-results/test/TEST-org.nina.core.ActiveReadingTrackerTest.xml",
+        "core/build/test-results/test/TEST-org.nina.core.BackupBundleTest.xml",
+        "core/build/test-results/test/TEST-org.nina.core.ExportTest.xml",
+        "core/build/test-results/test/TEST-org.nina.core.HebrewNormalizerTest.xml",
+        "core/build/test-results/test/TEST-org.nina.core.SnapshotBackupTest.xml",
+        "core/build/test-results/test/TEST-org.nina.core.SyncReducerTest.xml"
+      ]
+    },
+    {
+      "area": "appUnit",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "sourceReports": [
+        "app/build/test-results/testDebugUnitTest/TEST-org.nina.app.sync.DriveChunkCodecTest.xml"
+      ]
+    },
+    {
+      "area": "androidNative",
+      "tests": 26,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "sourceReports": [
+        "app/build/outputs/androidTest-results/connected/debug/TEST-Nina_API30(AVD) - 11-_app-.xml"
+      ]
+    }
+  ],
+  "totalTests": 82,
+  "testedAndroidApi": 30,
+  "fullGateTasks": [
+    ":core:test",
+    ":app:testDebugUnitTest",
+    ":app:assembleDebug",
+    ":app:lintDebug",
+    ":app:connectedDebugAndroidTest"
+  ],
+  "fullGateApkSha256": "18B81CD2442777739535CF3568932CCDE8D93FCBDBBDC2CD26C72A518168253D",
+  "deliveredApkSha256": "F3BC5FC1BE559C00392CD5F65B774E1AC10E6B0A3292A2245BC2E22DDB238035",
+  "finalDifference": "Material browser-report redesign, embedded Heebo and license, full HTML chart labels, keyboard tabs, print and responsive CSS; native-reader screens unchanged",
+  "capacityObservation": {
+    "bookMetadataRecords": 1000,
+    "importMillis": 3324,
+    "renderMillis": 2096,
+    "queryMillis": 1691,
+    "device": "Android11 API30 emulator",
+    "includesInstrumentationOverhead": true,
+    "physicalBooxMeasurement": false
+  },
+  "limitations": [
+    "No physical BOOX, E Ink or hardware-button acceptance",
+    "No configured live OAuth/two-device Drive transfer",
+    "Not a representative 1000-file storage-provider scan"
+  ],
+  "finalFollowupGate": {
+    "tasks": [
+      ":core:test",
+      ":app:testDebugUnitTest",
+      ":app:assembleDebug",
+      ":app:lintDebug"
+    ],
+    "tests": 56,
+    "failures": 0,
+    "errors": 0,
+    "buildExitCode": 0,
+    "scope": "Latest Material report build; native Android26 results from preceding full gate"
+  },
+  "lint": {
+    "errors": 0,
+    "warnings": 63
+  },
+  "finalLayoutGate": {
+    "report": "docs/qa/sizes-final-large-text/results.json",
+    "scenarios": 2,
+    "failures": 0,
+    "stateRestoredExactly": true,
+    "scope": "Native-screen stress on preceding38914111 APK; subsequent changes only browser report export"
+  },
+  "deliveredSignature": {
+    "verified": true,
+    "scheme": "APK Signature Scheme v2",
+    "signerCount": 1,
+    "releaseSigned": false
+  },
+  "precedingFullGateTests": 79,
+  "browserReportGate": {
+    "finalReport": "docs/qa/report/reading-report.html",
+    "reportSha256": "FC734A7F16085427D19C6A3C47D86AD0865493D6118C18FF3BAAD48E6740F2F7",
+    "finalReview": "docs/qa/report/final-review/results.json",
+    "fullResponsiveReview": "docs/qa/report/full-review/viewport-evidence.json",
+    "keyboardReview": "docs/qa/report/full-review/keyboard-evidence.json",
+    "mediumReview": "docs/qa/report/medium-followup/viewport-evidence.json",
+    "finalVerdict": "Pass for inspected real SAF export",
+    "externalResources": 0,
+    "serverStopped": true,
+    "viewportRestored": true,
+    "limitations": [
+      "Direct file protocol blocked by browser tool",
+      "Print-media emulation unsupported",
+      "Physical BOOX browser not verified"
+    ]
+  }
+}

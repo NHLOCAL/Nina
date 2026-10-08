@@ -1,0 +1,50 @@
+[
+  {
+    "selected": "שבוע",
+    "visiblePanels": [
+      "period-title",
+      "period-week"
+    ]
+  },
+  {
+    "selected": "חודש",
+    "visiblePanels": [
+      "period-title",
+      "period-month"
+    ]
+  },
+  {
+    "selected": "שנה",
+    "visiblePanels": [
+      "period-title",
+      "period-year"
+    ]
+  },
+  {
+    "selected": "יום",
+    "visiblePanels": [
+      "period-title",
+      "period-day"
+    ]
+  },
+  {
+    "focused": "tab-week",
+    "key": "ArrowLeft",
+    "selected": "שבוע"
+  },
+  {
+    "focused": "tab-day",
+    "key": "ArrowRight",
+    "selected": "יום"
+  },
+  {
+    "focused": "tab-year",
+    "key": "End",
+    "selected": "שנה"
+  },
+  {
+    "focused": "tab-day",
+    "key": "Home",
+    "selected": "יום"
+  }
+]

@@ -1,0 +1,26 @@
+[
+  {
+    "Scenario": "6in-poke5-landscape-dpi300-font1",
+    "Density": 300,
+    "FontScale": 1.0,
+    "HeaderDividerStartPx": 113,
+    "TotalHeaderIncludingStatusDp": 60.27,
+    "BrandBounds": "[1269,52][1328,107]"
+  },
+  {
+    "Scenario": "7in-page-portrait-dpi300-font1",
+    "Density": 300,
+    "FontScale": 1.0,
+    "HeaderDividerStartPx": 128,
+    "TotalHeaderIncludingStatusDp": 68.27,
+    "BrandBounds": "[1175,59][1234,114]"
+  },
+  {
+    "Scenario": "7in-page-landscape-dpi300-font1",
+    "Density": 300,
+    "FontScale": 1.0,
+    "HeaderDividerStartPx": 113,
+    "TotalHeaderIncludingStatusDp": 60.27,
+    "BrandBounds": "[1591,52][1650,107]"
+  }
+]

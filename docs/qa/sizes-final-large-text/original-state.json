@@ -1,0 +1,12 @@
+{
+  "Serial": "emulator-5556",
+  "Package": "org.nina.app",
+  "CapturedAt": "2026-10-08T23:09:22.2674906+00:00",
+  "WmSize": "Physical size: 1080x2340",
+  "WmDensity": "Physical density: 440",
+  "SizeOverride": null,
+  "DensityOverride": null,
+  "AccelerometerRotation": "0",
+  "UserRotation": "0",
+  "FontScale": "1.0"
+}

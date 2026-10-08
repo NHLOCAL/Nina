@@ -1,0 +1,56 @@
+{
+  "clientWidth": 1425,
+  "dir": "rtl",
+  "external": [],
+  "labels": [
+    {
+      "parentRight": 1366.0396270751953,
+      "right": 1366.0396270751953,
+      "text": "2026-10-08"
+    },
+    {
+      "parentRight": 676.0512237548828,
+      "right": 676.0512237548828,
+      "text": "nina-hebrew"
+    }
+  ],
+  "lang": "he",
+  "metrics": [
+    {
+      "dir": "ltr",
+      "parentRight": 1392.6502990722656,
+      "right": 1368.036102294922,
+      "textAlign": "end",
+      "value": "0.05"
+    },
+    {
+      "dir": "ltr",
+      "parentRight": 933.9891204833984,
+      "right": 909.3748626708984,
+      "textAlign": "end",
+      "value": "1"
+    },
+    {
+      "dir": "ltr",
+      "parentRight": 704.6584930419922,
+      "right": 680.0442962646484,
+      "textAlign": "end",
+      "value": "1"
+    },
+    {
+      "dir": "ltr",
+      "parentRight": 475.32786560058594,
+      "right": 450.7136688232422,
+      "textAlign": "end",
+      "value": "1"
+    },
+    {
+      "dir": "ltr",
+      "parentRight": 245.99727249145508,
+      "right": 221.3830718994141,
+      "textAlign": "end",
+      "value": "0"
+    }
+  ],
+  "scrollWidth": 1425
+}

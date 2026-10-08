@@ -1,0 +1,256 @@
+{
+  "StartedAt": "2026-10-08T23:09:22.6846267+00:00",
+  "FinishedAt": "2026-10-08T23:10:15.1523128+00:00",
+  "Serial": "emulator-5556",
+  "ApkSha256": "38914111EC5AF9E8D13A0634DA5C6C9B546E8E210E2A6CEA00711D3AAD79B8E4",
+  "ApiLevel": "30",
+  "OriginalState": {
+    "Serial": "emulator-5556",
+    "Package": "org.nina.app",
+    "CapturedAt": "2026-10-08T23:09:22.2674906+00:00",
+    "WmSize": "Physical size: 1080x2340",
+    "WmDensity": "Physical density: 440",
+    "SizeOverride": null,
+    "DensityOverride": null,
+    "AccelerometerRotation": "0",
+    "UserRotation": "0",
+    "FontScale": "1.0"
+  },
+  "RestoredState": {
+    "WmSize": "Physical size: 1080x2340",
+    "WmDensity": "Physical density: 440",
+    "FontScale": "1.0",
+    "UserRotation": "0",
+    "AccelerometerRotation": "0"
+  },
+  "StateRestoredExactly": true,
+  "RestoreErrors": [],
+  "Results": [
+    {
+      "Scenario": {
+        "Id": "7in-page-portrait-dpi300-font2",
+        "Width": 1264,
+        "Height": 1680,
+        "Rotation": 0,
+        "Density": 300,
+        "FontScale": 2.0
+      },
+      "Passed": true,
+      "Screens": [
+        {
+          "Image": "7in-page-portrait-dpi300-font2-library.png",
+          "Xml": "7in-page-portrait-dpi300-font2-library.xml",
+          "PixelWidth": 1264,
+          "PixelHeight": 1680,
+          "Checks": [
+            {
+              "Label": "נינה",
+              "Bounds": "[1124,49][1234,143]",
+              "Passed": true
+            },
+            {
+              "Label": "ספרייה",
+              "Bounds": "[1022,176][1219,276]",
+              "Passed": true
+            },
+            {
+              "Label": "מחברת",
+              "Bounds": "[722,1512][864,1578]",
+              "Passed": true
+            },
+            {
+              "Label": "סטטיסטיקות",
+              "Bounds": "[343,1512][603,1578]",
+              "Passed": true
+            },
+            {
+              "Label": "הגדרות",
+              "Bounds": "[80,1512][226,1578]",
+              "Passed": true
+            },
+            {
+              "Label": "הוספה",
+              "Bounds": "[90,190][228,262]",
+              "Passed": true
+            }
+          ]
+        },
+        {
+          "Image": "7in-page-portrait-dpi300-font2-settings.png",
+          "Xml": "7in-page-portrait-dpi300-font2-settings.xml",
+          "PixelWidth": 1264,
+          "PixelHeight": 1680,
+          "Checks": [
+            {
+              "Label": "נינה",
+              "Bounds": "[1124,49][1234,143]",
+              "Passed": true
+            },
+            {
+              "Label": "טיפוגרפיה ועימוד",
+              "Bounds": "[754,496][1144,575]",
+              "Passed": true
+            },
+            {
+              "Label": "ספרייה",
+              "Bounds": "[1038,1512][1186,1578]",
+              "Passed": true
+            },
+            {
+              "Label": "מחברת",
+              "Bounds": "[722,1512][864,1578]",
+              "Passed": true
+            },
+            {
+              "Label": "סטטיסטיקות",
+              "Bounds": "[343,1512][603,1578]",
+              "Passed": true
+            },
+            {
+              "Label": "הגדרות",
+              "Bounds": "[1024,175][1219,275]",
+              "Passed": true
+            }
+          ]
+        },
+        {
+          "Image": "7in-page-portrait-dpi300-font2-typography.png",
+          "Xml": "7in-page-portrait-dpi300-font2-typography.xml",
+          "PixelWidth": 1264,
+          "PixelHeight": 1680,
+          "Checks": [
+            {
+              "Label": "טיפוגרפיה ועימוד",
+              "Bounds": "[649,90][1112,188]",
+              "Passed": true
+            },
+            {
+              "Label": "שמירה",
+              "Bounds": "[197,1458][338,1530]",
+              "Passed": true
+            },
+            {
+              "Label": "ביטול",
+              "Bounds": "[406,1458][520,1530]",
+              "Passed": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Scenario": {
+        "Id": "7in-page-landscape-dpi480-font2",
+        "Width": 1264,
+        "Height": 1680,
+        "Rotation": 1,
+        "Density": 480,
+        "FontScale": 2.0
+      },
+      "Passed": true,
+      "Screens": [
+        {
+          "Image": "7in-page-landscape-dpi480-font2-library.png",
+          "Xml": "7in-page-landscape-dpi480-font2-library.xml",
+          "PixelWidth": 1680,
+          "PixelHeight": 1264,
+          "Checks": [
+            {
+              "Label": "נינה",
+              "Bounds": "[1310,78][1488,229]",
+              "Passed": true
+            },
+            {
+              "Label": "ספרייה",
+              "Bounds": "[48,91][1240,217]",
+              "Passed": true
+            },
+            {
+              "Label": "מחברת",
+              "Bounds": "[851,1098][1075,1204]",
+              "Passed": true
+            },
+            {
+              "Label": "סטטיסטיקות",
+              "Bounds": "[390,1050][756,1252]",
+              "Passed": true
+            },
+            {
+              "Label": "הגדרות",
+              "Bounds": "[68,1098][299,1204]",
+              "Passed": true
+            },
+            {
+              "Label": "הוספה",
+              "Bounds": "[144,268][367,384]",
+              "Passed": true
+            }
+          ]
+        },
+        {
+          "Image": "7in-page-landscape-dpi480-font2-settings.png",
+          "Xml": "7in-page-landscape-dpi480-font2-settings.xml",
+          "PixelWidth": 1680,
+          "PixelHeight": 1264,
+          "Checks": [
+            {
+              "Label": "נינה",
+              "Bounds": "[1310,78][1488,229]",
+              "Passed": true
+            },
+            {
+              "Label": "טיפוגרפיה ועימוד",
+              "Bounds": "[715,551][1344,677]",
+              "Passed": true
+            },
+            {
+              "Label": "ספרייה",
+              "Bounds": "[1236,1098][1471,1204]",
+              "Passed": true
+            },
+            {
+              "Label": "מחברת",
+              "Bounds": "[851,1098][1075,1204]",
+              "Passed": true
+            },
+            {
+              "Label": "סטטיסטיקות",
+              "Bounds": "[390,1050][756,1252]",
+              "Passed": true
+            },
+            {
+              "Label": "הגדרות",
+              "Bounds": "[48,91][1240,217]",
+              "Passed": true
+            }
+          ]
+        },
+        {
+          "Image": "7in-page-landscape-dpi480-font2-typography.png",
+          "Xml": "7in-page-landscape-dpi480-font2-typography.xml",
+          "PixelWidth": 1680,
+          "PixelHeight": 1264,
+          "Checks": [
+            {
+              "Label": "טיפוגרפיה ועימוד",
+              "Bounds": "[426,144][1176,298]",
+              "Passed": true
+            },
+            {
+              "Label": "שמירה",
+              "Bounds": "[432,1051][658,1167]",
+              "Passed": true
+            },
+            {
+              "Label": "ביטול",
+              "Bounds": "[766,1051][949,1167]",
+              "Passed": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "FailureCount": 0,
+  "Limitations": "Emulator pixel/dp/font-scale layout simulation. Physical E Ink, BOOX firmware, actual logical density and refresh behavior are unverified. Bounds checks do not prove glyph wrapping or absence of visual text clipping."
+}

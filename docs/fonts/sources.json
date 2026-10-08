@@ -1,0 +1,56 @@
+[
+  {
+    "family": "David Libre",
+    "sourceUrl": "https://github.com/google/fonts/blob/main/ofl/davidlibre/DavidLibre-Regular.ttf",
+    "localFile": "app/src/main/res/font/david_libre.ttf",
+    "bytes": 127740,
+    "sha256": "923f06e0f6dc84e1649d8cc5d5e12a8d663adf6aba83ba15baa5d559fb47b86e",
+    "license": "docs/fonts/davidlibre-OFL.txt",
+    "retrieved": "2026-10-08"
+  },
+  {
+    "family": "Frank Ruhl Libre",
+    "sourceUrl": "https://github.com/google/fonts/blob/main/ofl/frankruhllibre/FrankRuhlLibre%5Bwght%5D.ttf",
+    "localFile": "app/src/main/res/font/frank_ruhl_libre.ttf",
+    "bytes": 178468,
+    "sha256": "f9bf26966681037aae894b031bd0dcf2c1bfdfa128dd0640cf276fe62a338a43",
+    "license": "docs/fonts/frankruhllibre-OFL.txt",
+    "retrieved": "2026-10-08"
+  },
+  {
+    "family": "Noto Serif Hebrew",
+    "sourceUrl": "https://github.com/google/fonts/blob/main/ofl/notoserifhebrew/NotoSerifHebrew%5Bwdth%2Cwght%5D.ttf",
+    "localFile": "app/src/main/res/font/noto_serif_hebrew.ttf",
+    "bytes": 183600,
+    "sha256": "93caef921360788dc3b0e32136bb26f16bc57717ec482d48fc7fd43820617165",
+    "license": "docs/fonts/notoserifhebrew-OFL.txt",
+    "retrieved": "2026-10-08"
+  },
+  {
+    "family": "Heebo",
+    "sourceUrl": "https://github.com/google/fonts/blob/main/ofl/heebo/Heebo%5Bwght%5D.ttf",
+    "localFile": "app/src/main/res/font/heebo.ttf",
+    "bytes": 122012,
+    "sha256": "18f930b583fa8fe6b40b2f8263b7ac6afbac07adc91a12467874e7467d3ace30",
+    "license": "docs/fonts/heebo-OFL.txt",
+    "retrieved": "2026-10-08"
+  },
+  {
+    "family": "Assistant",
+    "sourceUrl": "https://github.com/google/fonts/blob/main/ofl/assistant/Assistant%5Bwght%5D.ttf",
+    "localFile": "app/src/main/res/font/assistant.ttf",
+    "bytes": 99496,
+    "sha256": "1c3b393884f8fb133a1b17f41d26178adae1050a4f86d7a429d1b5658c314fa3",
+    "license": "docs/fonts/assistant-OFL.txt",
+    "retrieved": "2026-10-08"
+  },
+  {
+    "family": "Noto Sans Hebrew",
+    "sourceUrl": "https://github.com/google/fonts/blob/main/ofl/notosanshebrew/NotoSansHebrew%5Bwdth%2Cwght%5D.ttf",
+    "localFile": "app/src/main/res/font/noto_sans_hebrew.ttf",
+    "bytes": 112640,
+    "sha256": "7ef36a2c3593758cdb622e1bdef4f84523e92fbc3ccc667438dd80ff54c2de88",
+    "license": "docs/fonts/notosanshebrew-OFL.txt",
+    "retrieved": "2026-10-08"
+  }
+]

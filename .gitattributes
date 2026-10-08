@@ -16,3 +16,5 @@ app/src/main/assets/fonts/licenses/* whitespace=-blank-at-eol
 docs/fonts/*-OFL.txt whitespace=-blank-at-eol
 docs/DavidLibre-OFL.txt whitespace=-blank-at-eol
 app/src/androidTest/assets/*-OFL.txt whitespace=-blank-at-eol
+# Captured export retains the original bundled font license and its exact bytes.
+docs/qa/report/reading-report.html -text whitespace=-blank-at-eol

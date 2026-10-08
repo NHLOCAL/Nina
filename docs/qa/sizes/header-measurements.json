@@ -1,0 +1,146 @@
+[
+  {
+    "Scenario": "6in-poke5-portrait-dpi300-font1",
+    "Density": 300,
+    "FontScale": 1.0,
+    "HeaderDividerStartPx": 128,
+    "TotalHeaderIncludingStatusDp": 68.27,
+    "BrandBounds": "[983,59][1042,114]"
+  },
+  {
+    "Scenario": "6in-poke5-landscape-dpi300-font1",
+    "Density": 300,
+    "FontScale": 1.0,
+    "HeaderDividerStartPx": 113,
+    "TotalHeaderIncludingStatusDp": 60.27,
+    "BrandBounds": "[0,0][0,0]"
+  },
+  {
+    "Scenario": "7in-page-portrait-dpi300-font1",
+    "Density": 300,
+    "FontScale": 1.0,
+    "HeaderDividerStartPx": 128,
+    "TotalHeaderIncludingStatusDp": 68.27,
+    "BrandBounds": "[1175,59][1234,114]"
+  },
+  {
+    "Scenario": "7in-page-landscape-dpi300-font1",
+    "Density": 300,
+    "FontScale": 1.0,
+    "HeaderDividerStartPx": 113,
+    "TotalHeaderIncludingStatusDp": 60.27,
+    "BrandBounds": "[1591,52][1650,107]"
+  },
+  {
+    "Scenario": "7p8in-nova-air2-portrait-dpi300-font1",
+    "Density": 300,
+    "FontScale": 1.0,
+    "HeaderDividerStartPx": 128,
+    "TotalHeaderIncludingStatusDp": 68.27,
+    "BrandBounds": "[1315,59][1374,114]"
+  },
+  {
+    "Scenario": "7p8in-nova-air2-landscape-dpi300-font1",
+    "Density": 300,
+    "FontScale": 1.0,
+    "HeaderDividerStartPx": 113,
+    "TotalHeaderIncludingStatusDp": 60.27,
+    "BrandBounds": "[1783,52][1842,107]"
+  },
+  {
+    "Scenario": "7in-page-portrait-dpi300-font1.5",
+    "Density": 300,
+    "FontScale": 1.5,
+    "HeaderDividerStartPx": 128,
+    "TotalHeaderIncludingStatusDp": 68.27,
+    "BrandBounds": "[1158,50][1234,123]"
+  },
+  {
+    "Scenario": "7in-page-portrait-dpi300-font2",
+    "Density": 300,
+    "FontScale": 2.0,
+    "HeaderDividerStartPx": 147,
+    "TotalHeaderIncludingStatusDp": 78.4,
+    "BrandBounds": "[1132,49][1234,143]"
+  },
+  {
+    "Scenario": "7in-page-portrait-dpi240-font1",
+    "Density": 240,
+    "FontScale": 1.0,
+    "HeaderDividerStartPx": 102,
+    "TotalHeaderIncludingStatusDp": 68.0,
+    "BrandBounds": "[1191,47][1240,91]"
+  },
+  {
+    "Scenario": "7in-page-portrait-dpi320-font1",
+    "Density": 320,
+    "FontScale": 1.0,
+    "HeaderDividerStartPx": 136,
+    "TotalHeaderIncludingStatusDp": 68.0,
+    "BrandBounds": "[1166,62][1232,122]"
+  },
+  {
+    "Scenario": "7in-page-portrait-dpi480-font1",
+    "Density": 480,
+    "FontScale": 1.0,
+    "HeaderDividerStartPx": 204,
+    "TotalHeaderIncludingStatusDp": 68.0,
+    "BrandBounds": "[1119,94][1216,182]"
+  },
+  {
+    "Scenario": "7in-page-portrait-dpi480-font2",
+    "Density": 480,
+    "FontScale": 2.0,
+    "HeaderDividerStartPx": 235,
+    "TotalHeaderIncludingStatusDp": 78.33,
+    "BrandBounds": "[1051,78][1216,229]"
+  },
+  {
+    "Scenario": "7in-page-landscape-dpi300-font1.5",
+    "Density": 300,
+    "FontScale": 1.5,
+    "HeaderDividerStartPx": 126,
+    "TotalHeaderIncludingStatusDp": 67.2,
+    "BrandBounds": "[1574,49][1650,122]"
+  },
+  {
+    "Scenario": "7in-page-landscape-dpi300-font2",
+    "Density": 300,
+    "FontScale": 2.0,
+    "HeaderDividerStartPx": 147,
+    "TotalHeaderIncludingStatusDp": 78.4,
+    "BrandBounds": "[1548,49][1650,143]"
+  },
+  {
+    "Scenario": "7in-page-landscape-dpi240-font1",
+    "Density": 240,
+    "FontScale": 1.0,
+    "HeaderDividerStartPx": 90,
+    "TotalHeaderIncludingStatusDp": 60.0,
+    "BrandBounds": "[1607,41][1656,85]"
+  },
+  {
+    "Scenario": "7in-page-landscape-dpi320-font1",
+    "Density": 320,
+    "FontScale": 1.0,
+    "HeaderDividerStartPx": 120,
+    "TotalHeaderIncludingStatusDp": 60.0,
+    "BrandBounds": "[1582,54][1648,114]"
+  },
+  {
+    "Scenario": "7in-page-landscape-dpi480-font1",
+    "Density": 480,
+    "FontScale": 1.0,
+    "HeaderDividerStartPx": 180,
+    "TotalHeaderIncludingStatusDp": 60.0,
+    "BrandBounds": "[1535,82][1536,170]"
+  },
+  {
+    "Scenario": "7in-page-landscape-dpi480-font2",
+    "Density": 480,
+    "FontScale": 2.0,
+    "HeaderDividerStartPx": 235,
+    "TotalHeaderIncludingStatusDp": 78.33,
+    "BrandBounds": "[1467,78][1536,229]"
+  }
+]

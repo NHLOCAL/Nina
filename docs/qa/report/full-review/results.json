@@ -1,0 +1,10 @@
+{
+  "ApkSha256": "35EBFF0B9B9E95287161649E63D2895562B39EC7E47AC8A577E245E768805CBD",
+  "HtmlFile": "Nina-QA-Material-20261009-62fc3ab1.html",
+  "ViewportEvidence": "viewport-evidence.json",
+  "KeyboardEvidence": "keyboard-evidence.json",
+  "MaterialIssues": [],
+  "BodyOverflow": false,
+  "LabelClipping": false,
+  "ExternalResources": 0
+}

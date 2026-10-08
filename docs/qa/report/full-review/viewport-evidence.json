@@ -1,0 +1,294 @@
+[
+  {
+    "viewport": {
+      "name": "desktop-1440",
+      "width": 1440,
+      "height": 900
+    },
+    "clientWidth": 1425,
+    "dir": "rtl",
+    "externalResources": [],
+    "fontFamily": "\"Report Heebo\", Heebo, Arial, sans-serif",
+    "labels": [
+      {
+        "left": 1206.04736328125,
+        "parentLeft": 1206.04736328125,
+        "parentRight": 1366.0396270751953,
+        "right": 1366.0396270751953,
+        "text": "2026-10-08"
+      },
+      {
+        "left": 516.0589599609375,
+        "parentLeft": 516.0589599609375,
+        "parentRight": 676.0512237548828,
+        "right": 676.0512237548828,
+        "text": "nina-hebrew"
+      }
+    ],
+    "lang": "he",
+    "scrollWidth": 1425,
+    "tables": [
+      {
+        "client": 616,
+        "overflow": "auto",
+        "scroll": 616,
+        "tabindex": "0"
+      },
+      {
+        "client": 616,
+        "overflow": "auto",
+        "scroll": 616,
+        "tabindex": "0"
+      },
+      {
+        "client": 638,
+        "overflow": "auto",
+        "scroll": 638,
+        "tabindex": "0"
+      },
+      {
+        "client": 638,
+        "overflow": "auto",
+        "scroll": 638,
+        "tabindex": "0"
+      },
+      {
+        "client": 638,
+        "overflow": "auto",
+        "scroll": 638,
+        "tabindex": "0"
+      },
+      {
+        "client": 638,
+        "overflow": "auto",
+        "scroll": 638,
+        "tabindex": "0"
+      },
+      {
+        "client": 1306,
+        "overflow": "auto",
+        "scroll": 1306,
+        "tabindex": "0"
+      }
+    ]
+  },
+  {
+    "viewport": {
+      "name": "mobile-390",
+      "width": 390,
+      "height": 844
+    },
+    "clientWidth": 375,
+    "dir": "rtl",
+    "externalResources": [],
+    "fontFamily": "\"Report Heebo\", Heebo, Arial, sans-serif",
+    "labels": [
+      {
+        "left": 234.70291137695312,
+        "parentLeft": 234.70291137695312,
+        "parentRight": 338.6959533691406,
+        "right": 338.6959533691406,
+        "text": "2026-10-08"
+      },
+      {
+        "left": 234.70291137695312,
+        "parentLeft": 234.70291137695312,
+        "parentRight": 338.6959533691406,
+        "right": 338.6959533691406,
+        "text": "nina-hebrew"
+      }
+    ],
+    "lang": "he",
+    "scrollWidth": 375,
+    "tables": [
+      {
+        "client": 301,
+        "overflow": "auto",
+        "scroll": 464,
+        "tabindex": "0"
+      },
+      {
+        "client": 301,
+        "overflow": "auto",
+        "scroll": 464,
+        "tabindex": "0"
+      },
+      {
+        "client": 309,
+        "overflow": "auto",
+        "scroll": 464,
+        "tabindex": "0"
+      },
+      {
+        "client": 309,
+        "overflow": "auto",
+        "scroll": 464,
+        "tabindex": "0"
+      },
+      {
+        "client": 309,
+        "overflow": "auto",
+        "scroll": 464,
+        "tabindex": "0"
+      },
+      {
+        "client": 309,
+        "overflow": "auto",
+        "scroll": 464,
+        "tabindex": "0"
+      },
+      {
+        "client": 301,
+        "overflow": "auto",
+        "scroll": 752,
+        "tabindex": "0"
+      }
+    ]
+  },
+  {
+    "viewport": {
+      "name": "page-674",
+      "width": 674,
+      "height": 896
+    },
+    "clientWidth": 659,
+    "dir": "rtl",
+    "externalResources": [],
+    "fontFamily": "\"Report Heebo\", Heebo, Arial, sans-serif",
+    "labels": [
+      {
+        "left": 518.6535034179688,
+        "parentLeft": 518.6535034179688,
+        "parentRight": 622.6465454101562,
+        "right": 622.6465454101562,
+        "text": "2026-10-08"
+      },
+      {
+        "left": 518.6535034179688,
+        "parentLeft": 518.6535034179688,
+        "parentRight": 622.6465454101562,
+        "right": 622.6465454101562,
+        "text": "nina-hebrew"
+      }
+    ],
+    "lang": "he",
+    "scrollWidth": 659,
+    "tables": [
+      {
+        "client": 585,
+        "overflow": "auto",
+        "scroll": 585,
+        "tabindex": "0"
+      },
+      {
+        "client": 585,
+        "overflow": "auto",
+        "scroll": 585,
+        "tabindex": "0"
+      },
+      {
+        "client": 593,
+        "overflow": "auto",
+        "scroll": 593,
+        "tabindex": "0"
+      },
+      {
+        "client": 593,
+        "overflow": "auto",
+        "scroll": 593,
+        "tabindex": "0"
+      },
+      {
+        "client": 593,
+        "overflow": "auto",
+        "scroll": 593,
+        "tabindex": "0"
+      },
+      {
+        "client": 593,
+        "overflow": "auto",
+        "scroll": 593,
+        "tabindex": "0"
+      },
+      {
+        "client": 585,
+        "overflow": "auto",
+        "scroll": 752,
+        "tabindex": "0"
+      }
+    ]
+  },
+  {
+    "viewport": {
+      "name": "wide-1264",
+      "width": 1264,
+      "height": 900
+    },
+    "clientWidth": 1249,
+    "dir": "rtl",
+    "externalResources": [],
+    "fontFamily": "\"Report Heebo\", Heebo, Arial, sans-serif",
+    "labels": [
+      {
+        "left": 1038.78271484375,
+        "parentLeft": 1038.78271484375,
+        "parentRight": 1198.7749786376953,
+        "right": 1198.7749786376953,
+        "text": "2026-10-08"
+      },
+      {
+        "left": 428.0960083007813,
+        "parentLeft": 428.0960083007813,
+        "parentRight": 588.0882720947266,
+        "right": 588.0882720947266,
+        "text": "nina-hebrew"
+      }
+    ],
+    "lang": "he",
+    "scrollWidth": 1249,
+    "tables": [
+      {
+        "client": 536,
+        "overflow": "auto",
+        "scroll": 536,
+        "tabindex": "0"
+      },
+      {
+        "client": 536,
+        "overflow": "auto",
+        "scroll": 536,
+        "tabindex": "0"
+      },
+      {
+        "client": 558,
+        "overflow": "auto",
+        "scroll": 558,
+        "tabindex": "0"
+      },
+      {
+        "client": 558,
+        "overflow": "auto",
+        "scroll": 558,
+        "tabindex": "0"
+      },
+      {
+        "client": 558,
+        "overflow": "auto",
+        "scroll": 558,
+        "tabindex": "0"
+      },
+      {
+        "client": 558,
+        "overflow": "auto",
+        "scroll": 558,
+        "tabindex": "0"
+      },
+      {
+        "client": 1147,
+        "overflow": "auto",
+        "scroll": 1147,
+        "tabindex": "0"
+      }
+    ]
+  }
+]

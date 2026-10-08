@@ -3,7 +3,7 @@
 A native Hebrew reader for Android and E Ink, based on the supplied BOOX specification. Local reading and portable backups are independent of Google services.
 
 ## Build
-Use JDK 17 and Android SDK 36. Set `ANDROID_HOME` or an ignored `local.properties` containing `sdk.dir`. On Windows use PowerShell 7:
+Use JDK 17 and Android SDK Platform 37.0 (`platforms;android-37.0`). The app targets API 36 with configured minimum API 28. Runtime verification includes API 30 and API 35. Set `ANDROID_HOME` or an ignored `local.properties` containing `sdk.dir`. On Windows use PowerShell 7:
 
 ```powershell
 .\gradlew.bat :core:test :app:assembleDebug :app:lintDebug
@@ -15,3 +15,15 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 
 ## Scope
 This repository is an implementation in development. A successful build is not evidence of BOOX compatibility or a completed PDF feasibility gate. Unverified acceptance items and any incomplete capabilities are listed explicitly in the acceptance record.
+
+## Interface and data
+The Hebrew interface uses bundled Heebo. Reading supports six offline serif and sans serif fonts, with font-aware restoration of logical text position. The header adapts to orientation and safe system insets. Tested display simulations cover 6, 7 and 7.8 inch BOOX resolutions and Page text scales up to 200 percent.
+
+SAF sources stay in place. Optional ZIP bundles include notes, settings, covers and available book files; checksums and bounded extraction precede transactional restore. Native PDFium and Readium handle reading, while DOCX/TXT conversion remains local. Google Drive is optional and needs the documented OAuth project configuration.
+
+## Validation and delivery
+Verification covers 82 passing automated checks: 45 portable core tests and 11 app unit tests on the latest report build, plus 26 Android 11 instrumentation tests from the preceding native-reader gate. The 1,000-record library test exercises actual rendering and Hebrew search. [Acceptance evidence](docs/ACCEPTANCE.md), [test summary](docs/qa/test-summary.json) and [screen-size results](docs/SCREEN_SIZES.md) record the separate gates and remaining physical-device/account checks.
+
+Local builds place the APK at `app/build/outputs/apk/debug/app-debug.apk`. The delivered development copy is `artifacts/delivery/Nina-1.0-dev.apk`; generated APKs and raw captures are ignored by Git. [7-inch portrait](docs/screenshots/page-7-portrait.png), [landscape](docs/screenshots/page-7-landscape.png) and [font selection](docs/screenshots/page-7-font-picker.png) captures are retained in the repository. Interface copy is limited to actions, status and information useful for decisions.
+
+The [browser statistics report](docs/qa/report/reading-report.html) has a Material Design inspired responsive layout, embedded Heebo, keyboard period controls, complete chart labels and print styles. The sample is an actual export from the emulator's original QA book fixtures.
