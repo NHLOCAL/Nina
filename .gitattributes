@@ -12,3 +12,7 @@ gradlew.bat text eol=crlf
 *.docx binary
 *.png binary
 *.jpg binary
+app/src/main/assets/fonts/licenses/* whitespace=-blank-at-eol
+docs/fonts/*-OFL.txt whitespace=-blank-at-eol
+docs/DavidLibre-OFL.txt whitespace=-blank-at-eol
+app/src/androidTest/assets/*-OFL.txt whitespace=-blank-at-eol
