@@ -4,6 +4,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.io.ByteArrayInputStream
 import java.io.FilterOutputStream
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.security.MessageDigest
@@ -88,6 +89,14 @@ object SnapshotBackup {
         snapshot
     }
 
+    fun writeBundle(snapshot: Snapshot, attachments: List<BackupAttachment>, output: OutputStream,
+        limits: BackupBundleLimits = BackupBundleLimits()) = BackupBundle.write(snapshot, attachments, output, limits)
+
+    fun readBundle(input: InputStream, stagingDirectory: File,
+        limits: BackupBundleLimits = BackupBundleLimits()): ValidatedBackup = BackupBundle.read(input, stagingDirectory, limits)
+
+    fun validateSnapshot(snapshot: Snapshot) = guarded { validate(snapshot) }
+
     private fun validate(snapshot: Snapshot) {
         checkBackup(snapshot.schemaVersion == 1, "Unsupported data schema")
         val total = snapshot.books.size.toLong() + snapshot.sources.size + snapshot.positions.size + snapshot.sessions.size +
@@ -106,6 +115,10 @@ object SnapshotBackup {
             text(it.language, 128); text(it.series, 4_096); text(it.volume, 128); text(it.contentVersion, 512)
             checkBackup(it.direction in setOf("auto", "ltr", "rtl"), "Invalid reading direction")
             checkBackup(it.updatedAt >= 0 && (it.year == null || it.year in 0..9999), "Invalid book metadata")
+            checkBackup((it.startedAt == null || it.startedAt >= 0) &&
+                (it.finishedAt == null || it.finishedAt >= 0) &&
+                (it.startedAt == null || it.finishedAt == null || it.finishedAt >= it.startedAt),
+                "Invalid book dates")
             checkBackup(it.tags.size <= 1_000 && it.shelves.size <= 1_000, "Too many book labels")
             (it.tags + it.shelves).forEach { label -> text(label, 1_024) }
         }

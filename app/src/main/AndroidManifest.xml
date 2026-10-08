@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <queries>
+        <intent><action android:name="android.intent.action.PROCESS_TEXT" /><data android:mimeType="text/plain" /></intent>
+        <intent><action android:name="android.intent.action.SEND" /><data android:mimeType="text/plain" /></intent>
+    </queries>
+    <application android:name=".NinaApplication" android:label="נינה" android:icon="@drawable/ic_nina" android:supportsRtl="true" android:allowBackup="false" android:theme="@style/Theme.Nina" android:usesCleartextTraffic="false">
+        <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="content" android:mimeType="application/epub+zip" /><data android:mimeType="application/pdf" /><data android:mimeType="text/plain" /><data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" /></intent-filter>
+        </activity>
+        <activity android:name=".TextReaderActivity" android:exported="false" />
+        <activity android:name=".reader.EpubReaderActivity" android:exported="false" />
+        <activity android:name=".reader.PdfReaderActivity" android:exported="false" />
+    </application>
+</manifest>

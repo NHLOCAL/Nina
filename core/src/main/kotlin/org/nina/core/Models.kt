@@ -27,6 +27,8 @@ data class Book(
     val turnRightAdvances: Boolean? = null,
     val direction: String = "auto",
     val hidden: Boolean = false,
+    val startedAt: Long? = null,
+    val finishedAt: Long? = null,
 )
 
 @Serializable
@@ -59,6 +61,7 @@ data class ReadingSession(
     val activeMillis: Long = 0,
     val startProgress: Double = 0.0,
     val endProgress: Double = 0.0,
+    val finalized: Boolean = true,
 )
 
 @Serializable
@@ -129,4 +132,5 @@ data class Snapshot(
     val schemaVersion: Int = 1,
     val operations: List<SyncOperation> = emptyList(),
     val conflicts: List<SyncConflict> = emptyList(),
+    val settingsIncluded: Boolean = true,
 )

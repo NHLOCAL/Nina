@@ -1,5 +1,6 @@
 package org.nina.core
 
+import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -58,5 +59,22 @@ class ActiveReadingTrackerTest {
         assertEquals(200_000, tracker.checkpoint(201_000).activeMillis)
         now = 300_000
         assertEquals(0, tracker.checkpoint(301_000).activeMillis)
+    }
+
+    @Test fun `live checkpoints are provisional and finish finalizes the same session identity`() {
+        val tracker = tracker()
+        now = 10_000
+        val live = tracker.checkpoint(11_000)
+        assertFalse(live.finalized)
+        now = 20_000
+        val ended = tracker.finish(21_000)
+        assertTrue(ended.finalized)
+        assertEquals(live.id, ended.id)
+        assertEquals(20_000, ended.activeMillis)
+        assertEquals(ended, tracker.checkpoint(99_000))
+        assertEquals(ended, tracker.finish(99_000))
+        val legacy = Json.decodeFromString<ReadingSession>("""{"id":"legacy","activeMillis":123}""")
+        assertTrue(legacy.finalized)
+        assertEquals(123L, legacy.activeMillis)
     }
 }

@@ -19,7 +19,7 @@ object ReadingReport {
             append(htmlEscape(zoneId.id)).append("</p><p class=\"muted\">זהו דוח שנשמר במועד ההפקה. כל התוכן פועל בקובץ המקומי ללא רשת</p>")
             append("<div class=\"metrics\">")
             metric("שעות קריאה", hours(total)); metric("מפגשים", sessions.size.toString()); metric("ימים פעילים", activeDays.toString())
-            metric("ספרים שהתחילו", sessions.map { it.bookId }.distinct().size.toString())
+            metric("ספרים שהתחילו", (snapshot.books.filter { it.status != ReadingStatus.NOT_STARTED || it.startedAt != null }.map { it.id } + sessions.map { it.bookId }).distinct().size.toString())
             metric("ספרים שהסתיימו", snapshot.books.count { it.status == ReadingStatus.FINISHED }.toString())
             append("</div><h2>קריאה לפי תקופה</h2><label for=\"period\">בחרו חלוקה </label><select id=\"period\">")
             val labels = linkedMapOf("day" to "יום", "week" to "שבוע", "month" to "חודש", "year" to "שנה")

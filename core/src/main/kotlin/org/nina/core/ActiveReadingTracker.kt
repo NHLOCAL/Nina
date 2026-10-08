@@ -67,13 +67,13 @@ class ActiveReadingTracker(
         observe()
         lastEpochMillis = maxOf(lastEpochMillis, epochMillis, startedAtEpochMillis)
         return ReadingSession(id, bookId, deviceId, startedAtEpochMillis, lastEpochMillis,
-            saturatedAdd(committedMillis, provisionalMillis), startProgress, endProgress)
+            saturatedAdd(committedMillis, provisionalMillis), startProgress, endProgress, finalized = false)
     }
 
     @Synchronized
     fun finish(epochMillis: Long): ReadingSession {
         finished?.let { return it }
-        val result = checkpoint(epochMillis)
+        val result = checkpoint(epochMillis).copy(finalized = true)
         commitProvisional()
         finished = result
         return result
