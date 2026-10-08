@@ -8,6 +8,8 @@ import androidx.annotation.FontRes
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.ExperimentalTextApi
 import org.nina.app.R
 
 data class ReaderFont(
@@ -23,6 +25,7 @@ data class ReaderFont(
 }
 
 /** All choices are real Hebrew/Latin fonts packaged in the APK; no font provider or network. */
+@OptIn(ExperimentalTextApi::class)
 object FontCatalog {
     const val defaultUiFont = "heebo"
     const val defaultReadingFont = "david-libre"
@@ -39,7 +42,10 @@ object FontCatalog {
         "noto serif hebrew" to "noto-serif-hebrew", "noto sans hebrew" to "noto-sans-hebrew")
     private val composeFamilies: Map<String, FontFamily> = choices.associate { face ->
         val weights = if (face.fontWeightRange.first == face.fontWeightRange.last) listOf(400) else listOf(400, 500, 600, 700)
-        face.id to FontFamily(weights.map { Font(face.resourceId, weight = FontWeight(it)) })
+        face.id to FontFamily(weights.map { weight ->
+            if (face.fontWeightRange.first == face.fontWeightRange.last) Font(face.resourceId, weight = FontWeight(weight))
+            else Font(face.resourceId, weight = FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
+        })
     }
 
     fun resolve(id: String): ReaderFont {

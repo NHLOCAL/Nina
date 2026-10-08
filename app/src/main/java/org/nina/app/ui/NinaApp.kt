@@ -120,7 +120,6 @@ val LocalCompactHeight = staticCompositionLocalOf { false }
         }
         if (addMenu) AlertDialog(onDismissRequest = { addMenu = false }, icon = { Icon(Icons.Outlined.Add, null) }, title = { Text("מוסיפים לספרייה") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("הספרים נשארים במקום שבחרתם. נינה שומרת את המיקום, ההערות וההיסטוריה בנפרד")
                 Button(onClick = { addMenu = false; activity.chooseFile() }, Modifier.fillMaxWidth()) { Icon(Icons.AutoMirrored.Outlined.InsertDriveFile, null); Spacer(Modifier.width(8.dp)); Text("בחירת קובץ") }
                 OutlinedButton(onClick = { addMenu = false; activity.chooseFolder() }, Modifier.fillMaxWidth()) { Icon(Icons.Outlined.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text("בחירת תיקייה או כרטיס SD") }
                 Text("EPUB · PDF · TXT · DOCX", style = MaterialTheme.typography.labelLarge)
@@ -165,16 +164,15 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
         val haystack = HebrewNormalizer.normalize(listOf(b.title, b.author, b.series, b.tags.joinToString(" ")).joinToString(" "))
         (haystack.contains(HebrewNormalizer.normalize(query)) || b.id in indexedMatches) && (filter == "הכול" || statusLabel(b.status) == filter || b.format.name == filter) && (shelf == "כל המדפים" || shelf in b.shelves)
     }.let { list -> when (sort) { 1 -> list.sortedBy { it.title }; 2 -> list.sortedBy { it.author }; 3 -> list.sortedByDescending { progress(snapshot, it.id) }; 4 -> list.sortedByDescending { b -> snapshot.sessions.filter { it.bookId == b.id }.sumOf { it.activeMillis } }; else -> list.sortedByDescending { b -> snapshot.positions.filter { it.bookId == b.id }.maxOfOrNull { it.updatedAt } ?: b.updatedAt } } }
-    PageHeading("הספרייה שלי", if (allBooks.isEmpty()) "כל הספרים, במקום אחד" else "${allBooks.size} ספרים · נשמרים במכשיר") {
+    PageHeading("ספרייה", "") {
         FilledTonalButton(onClick = onAdd) { Icon(Icons.Outlined.Add, null); Spacer(Modifier.width(4.dp)); Text("הוספה") }
     }
     if (allBooks.isEmpty()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon(Icons.AutoMirrored.Outlined.MenuBook, null, Modifier.size(76.dp), tint = Ink)
-            Text("הספר הבא שלכם\nמתחיל כאן", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 28.dp, bottom = 16.dp))
-            Text("בחרו קובץ או תיקייה, ונינה תארגן את הספרים שלכם. הקריאה, הסימניות וההערות זמינות גם ללא חיבור לרשת", style = MaterialTheme.typography.bodyLarge, color = Quiet)
+            Text("אין ספרים בספרייה", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 24.dp, bottom = 12.dp))
+            Text("בחרו קובץ EPUB, PDF, TXT או DOCX, או תיקייה לסריקה", style = MaterialTheme.typography.bodyLarge, color = Quiet)
             Button(onClick = onAdd, modifier = Modifier.padding(top = 28.dp).heightIn(min = 52.dp)) { Text("הוספת הספר הראשון") }
-            Text("ללא חשבון. בלי להזיז את הקבצים", style = MaterialTheme.typography.bodySmall, color = Quiet, modifier = Modifier.padding(top = 16.dp))
         }
         return
     }

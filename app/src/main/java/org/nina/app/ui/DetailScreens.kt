@@ -37,7 +37,7 @@ import java.time.format.ResolverStyle
         Button(onClick = onOpen, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(if (progress(snapshot, book.id) > 0) "המשך קריאה" else "פתיחת הספר") }
         OutlinedButton(onClick = { editing = true }, Modifier.fillMaxWidth().padding(top = 10.dp)) { Icon(Icons.Outlined.Edit, null); Spacer(Modifier.width(8.dp)); Text("עריכת פרטים, תגיות ומדפים") }
         HorizontalDivider(Modifier.padding(vertical = 24.dp), color = Ink)
-        Text("הקריאה שלכם", style = MaterialTheme.typography.headlineSmall)
+        Text("נתוני קריאה", style = MaterialTheme.typography.headlineSmall)
         KeyValue("התקדמות", "${(progress(snapshot, book.id) * 100).toInt()}%")
         KeyValue("זמן פעיל", duration(sessions.sumOf { it.activeMillis }))
         KeyValue("מפגשי קריאה", sessions.size.toString())
@@ -91,7 +91,6 @@ import java.time.format.ResolverStyle
             OutlinedTextField(finished, { finished = it }, label = { Text("סיום קריאה, יום.חודש.שנה") }, singleLine = true, isError = finished.isNotBlank() && finishValue == null)
             if (!datesValid) Text("יש להזין תאריך תקין בפורמט 09.10.2026. תאריך הסיום אינו יכול להקדים את ההתחלה", style = MaterialTheme.typography.bodySmall)
             Text("תיקון תאריכים אינו משנה את משכי מפגשי הקריאה", style = MaterialTheme.typography.bodySmall)
-            Text("השינוי נשמר בנינה. קובץ המקור אינו משתנה", style = MaterialTheme.typography.bodySmall)
         }
     }, confirmButton = { Button(enabled = title.isNotBlank() && datesValid && (year.isBlank() || year.toIntOrNull()?.let { it in 0..9999 } == true), onClick = { onSave(book.copy(title = title.trim(), author = author.trim(), series = series.trim(), volume = volume.trim(), year = year.toIntOrNull(), description = description,
         tags = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct(), shelves = shelves.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct(), metadataEdited = true,
@@ -115,7 +114,7 @@ import java.time.format.ResolverStyle
         snapshot.books.filter { b -> all.any { it.bookId == b.id } }.forEach { b -> FilterChip(selected = bookFilter == b.id, onClick = { bookFilter = b.id }, label = { Text(b.title) }) }
     }
     if (notes.isEmpty()) Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(Icons.Outlined.EditNote, null, Modifier.size(64.dp)); Text(if (all.isEmpty()) "מחשבות ששווה לשמור" else "לא נמצאו הערות", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 20.dp, bottom = 12.dp)); Text("בחרו טקסט בזמן הקריאה כדי להדגיש או להוסיף הערה. הכול נשמר במכשיר, לצד הספר", style = MaterialTheme.typography.bodyLarge, color = Quiet)
+        Icon(Icons.Outlined.EditNote, null, Modifier.size(64.dp)); Text(if (all.isEmpty()) "אין הערות שמורות" else "לא נמצאו הערות", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 20.dp, bottom = 12.dp)); if (all.isEmpty()) Text("בחרו טקסט בספר להוספת הערה או הדגשה", style = MaterialTheme.typography.bodyLarge, color = Quiet)
     } else LazyColumn(contentPadding = PaddingValues(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) { items(notes, key = { it.id }) { note ->
         val book = snapshot.books.find { it.id == note.bookId }
         Column {

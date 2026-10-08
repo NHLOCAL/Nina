@@ -36,7 +36,7 @@ import org.nina.core.*
         val names = when (group) { "מחבר" -> listOf(book?.author?.ifBlank { "מחבר לא ידוע" } ?: "ספר לא זמין"); "פורמט" -> listOf(book?.format?.name ?: "לא ידוע"); "תגית" -> book?.tags?.ifEmpty { listOf("ללא תגית") } ?: listOf("ללא תגית"); "מדף" -> book?.shelves?.ifEmpty { listOf("ללא מדף") } ?: listOf("ללא מדף"); else -> listOf(book?.title ?: "ספר לא זמין") }
         names.forEach { name -> groups[name] = (groups[name] ?: 0) + session.activeMillis }
     }
-    PageHeading("זמן לקריאה", "הרגלים שנבנים, עמוד אחרי עמוד") { IconButton(onClick = onExport) { Icon(Icons.Outlined.FileDownload, "ייצוא דוח למחשב") } }
+    PageHeading("סטטיסטיקות", "") { IconButton(onClick = onExport) { Icon(Icons.Outlined.FileDownload, "ייצוא דוח למחשב") } }
     LazyColumn(contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("יום", "שבוע", "חודש", "שנה", "הכול").forEach { name -> FilterChip(period == name, { period = name }, label = { Text(name) }) } }
@@ -62,26 +62,26 @@ import org.nina.core.*
             Text("חלוקה לפי $group", style = MaterialTheme.typography.headlineSmall)
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("ספר", "מחבר", "מדף", "תגית", "פורמט").forEach { label -> FilterChip(group == label, { group = label }, label = { Text(label) }) } }
             if (group == "מדף" || group == "תגית") Text("ספר המשויך למספר קבוצות נכלל בכל אחת מהן", style = MaterialTheme.typography.bodySmall, color = Quiet)
-            if (groups.isEmpty()) Text("אחרי מפגש הקריאה הראשון, כאן תופיע התמונה שלכם", style = MaterialTheme.typography.bodyLarge, color = Quiet, modifier = Modifier.padding(vertical = 20.dp))
+            if (groups.isEmpty()) Text("אין נתוני קריאה בתקופה שנבחרה", style = MaterialTheme.typography.bodyLarge, color = Quiet, modifier = Modifier.padding(vertical = 20.dp))
         }
         items(groups.entries.sortedByDescending { it.value }) { entry ->
             KeyValue(entry.key, duration(entry.value))
             LinearProgressIndicator(progress = { (entry.value.toDouble() / (groups.values.maxOrNull() ?: 1L)).toFloat() }, Modifier.fillMaxWidth().height(3.dp), color = Ink, trackColor = MaterialTheme.colorScheme.surfaceVariant)
             Spacer(Modifier.height(12.dp))
         }
-        item { OutlinedButton(onClick = onExport, Modifier.fillMaxWidth().padding(top = 20.dp)) { Text("שמירת דוח HTML למחשב") }; Text("הדוח פועל גם ללא אינטרנט ומציג את מועד הפקתו. הוא אינו כולל תוכן הערות", style = MaterialTheme.typography.bodySmall, color = Quiet, modifier = Modifier.padding(top = 8.dp)) }
+        item { OutlinedButton(onClick = onExport, Modifier.fillMaxWidth().padding(top = 20.dp)) { Text("שמירת דוח HTML למחשב") }; Text("הדוח אינו כולל הערות או הדגשות", style = MaterialTheme.typography.bodySmall, color = Quiet, modifier = Modifier.padding(top = 8.dp)) }
     }
 }
 
 @Composable fun SettingsScreen(snapshot: Snapshot, activity: MainActivity) {
     val scope = rememberCoroutineScope()
     var reader by remember { mutableStateOf(false) }; var backup by remember { mutableStateOf(false) }; var privacy by remember { mutableStateOf(false) }; var sync by remember { mutableStateOf(false) }
-    PageHeading("בדרך שלכם", "התאמות, קבצים ושמירה בטוחה")
+    PageHeading("הגדרות", "")
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)) {
         SettingsSection("קריאה ותצוגה")
         SettingsAction(Icons.Outlined.TextFields, "טיפוגרפיה ועימוד", "גופן, גודל, ריווח שורות ושוליים") { reader = true }
         SettingsAction(Icons.Outlined.TouchApp, "כפתורי דפדוף ו-E Ink", "הגדרות כפתורים ורענון בתפריט הספר הפתוח") { activity.message.value = "פתחו ספר, הקישו במרכז העמוד ובחרו כפתורים ואזורי הקשה" }
-        SettingsSection("הספרים שלכם")
+        SettingsSection("מקורות ספרים")
         SettingsAction(Icons.Outlined.FolderOpen, "הוספת תיקייה", "זיכרון פנימי או כרטיס microSD") { activity.chooseFolder() }
         SettingsAction(Icons.Outlined.Refresh, "סריקה חוזרת", "איתור ספרים חדשים ושיוך קבצים זמינים") { activity.rescan() }
         SettingsSection("גיבוי וייצוא")
@@ -89,7 +89,7 @@ import org.nina.core.*
         SettingsAction(Icons.Outlined.SettingsBackupRestore, "שחזור מגיבוי", "בדיקת תקינות לפני מיזוג או שחזור מלא") { activity.chooseBackup() }
         SettingsAction(Icons.Outlined.Description, "דוח קריאה למחשב", "קובץ HTML עצמאי ללא תוכן הערות") { activity.includeAnnotations = false; activity.export("report") }
         SettingsSection("סנכרון ופרטיות")
-        SettingsAction(Icons.Outlined.CloudQueue, "Google Drive", "אופציונלי. כל הפעולות המקומיות זמינות בלי חשבון") { sync = true }
+        SettingsAction(Icons.Outlined.CloudQueue, "Google Drive", "חיבור, מצב סנכרון וניתוק") { sync = true }
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text("סנכרון הערות והדגשות", style = MaterialTheme.typography.titleMedium); Text("כבוי כברירת מחדל. כיבוי אינו מוחק עותקים קיימים", style = MaterialTheme.typography.bodySmall, color = Quiet) }
             Switch(snapshot.settings.syncAnnotations, { enabled -> scope.launch { activity.repository.updateSettings(snapshot.settings.copy(syncAnnotations = enabled)) } })
@@ -106,7 +106,7 @@ import org.nina.core.*
             }
         }
         SettingsAction(Icons.Outlined.PrivacyTip, "פרטיות ונתונים", "מה נשמר, ומה מועבר מחוץ למכשיר") { privacy = true }
-        Text("נינה · גרסת פיתוח 1.0\nתאימות BOOX ושער PDF עדיין דורשים אימות במכשיר", style = MaterialTheme.typography.bodySmall, color = Quiet, modifier = Modifier.padding(top = 24.dp, bottom = 32.dp))
+        Text("גרסת פיתוח 1.0", style = MaterialTheme.typography.bodySmall, color = Quiet, modifier = Modifier.padding(top = 24.dp, bottom = 32.dp))
     }
     if (reader) ReaderPreferences(snapshot.settings, onDismiss = { reader = false }, onSave = { scope.launch { activity.repository.updateSettings(it); reader = false } })
     if (backup) { var notes by remember { mutableStateOf(true) }; var settings by remember { mutableStateOf(true) }; var covers by remember { mutableStateOf(true) }; var books by remember { mutableStateOf(false) }
@@ -120,7 +120,7 @@ import org.nina.core.*
             Text("שמרו את הקובץ במקום פרטי. הוא עשוי לכלול מידע אישי", style = MaterialTheme.typography.bodySmall)
         } }, confirmButton = { Button(onClick = { activity.includeAnnotations = notes; activity.backupOptions = BackupOptions(notes, settings, covers, books); activity.export("backup"); backup = false }) { Text("בחירת מקום ושמירה") } }, dismissButton = { TextButton(onClick = { backup = false }) { Text("ביטול") } })
     }
-    if (privacy) AlertDialog(onDismissRequest = { privacy = false }, title = { Text("הקריאה שלכם נשארת שלכם") }, text = { Text("נינה שומרת את המידע במכשיר, ללא שרת מפתח וללא מדדי שימוש. הגישה מוגבלת לקבצים שבחרתם.\n\nחיבור ל-Drive הוא בחירה שלכם. הערות מסונכרנות רק כשההגדרה פעילה; קובצי ספרים אינם מועלים. Drive אינו מספק הצפנה מקצה לקצה.\n\nחיפוש חיצוני, תרגום ושיתוף מעבירים טקסט רק בעקבות פעולה מפורשת. גיבויים ודוחות עשויים לכלול מידע אישי") }, confirmButton = { TextButton(onClick = { privacy = false }) { Text("סגירה") } })
+    if (privacy) AlertDialog(onDismissRequest = { privacy = false }, title = { Text("פרטיות") }, text = { Text("מידע הקריאה נשמר במכשיר. הגישה מוגבלת לקבצים שבחרתם.\n\nבחיבור ל-Drive מסונכרנים סוגי הנתונים המופעלים בהגדרות. קובצי ספרים אינם מועלים. Drive אינו מספק הצפנה מקצה לקצה.\n\nחיפוש חיצוני, תרגום ושיתוף מעבירים את הטקסט שנבחר לשירות חיצוני. גיבויים ודוחות עשויים לכלול מידע אישי") }, confirmButton = { TextButton(onClick = { privacy = false }) { Text("סגירה") } })
     if (sync) DriveDialog(activity) { sync = false }
 }
 
@@ -172,11 +172,11 @@ private fun conflictPreview(operation: SyncOperation): String {
 @Composable private fun DriveDialog(activity: MainActivity, onDismiss: () -> Unit) {
     val state by activity.drive.state.collectAsState()
     AlertDialog(onDismissRequest = onDismiss, title = { Text("סנכרון Google Drive") }, text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-        Text(if (state.connected) "החשבון מחובר" else "הקריאה זמינה גם ללא חשבון Google", style = MaterialTheme.typography.titleMedium)
+        Text(if (state.connected) "החשבון מחובר" else "לא מחובר", style = MaterialTheme.typography.titleMedium)
         Text("מסונכרנים: פרטי ספרים, מיקומים והיסטוריית קריאה. הערות והדגשות לפי ההגדרה שלכם. קובצי ספרים אינם מועלים", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 12.dp))
         KeyValue("פעולות ממתינות", state.pending.toString()); KeyValue("ניסיון אחרון", date(state.lastAttempt ?: 0)); KeyValue("הצלחה אחרונה", date(state.lastSuccess ?: 0))
         state.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 12.dp)) }
         if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Ink)
-        Text("נדרשים Google Play Services ופרויקט OAuth מוגדר להפצה. הסנכרון אינו הצפנה מקצה לקצה", style = MaterialTheme.typography.bodySmall, color = Quiet, modifier = Modifier.padding(top = 12.dp))
+        Text("חיבור ל-Drive דורש שירותי Google פעילים במכשיר. הנתונים בענן אינם מוצפנים מקצה לקצה", style = MaterialTheme.typography.bodySmall, color = Quiet, modifier = Modifier.padding(top = 12.dp))
     } }, confirmButton = { Button(enabled = !state.working, onClick = { if (state.connected) activity.drive.sync() else activity.drive.connect() }) { Text(if (state.connected) "סנכרון עכשיו" else "חיבור לחשבון Google") } }, dismissButton = { Row { if (state.connected) TextButton(onClick = { activity.drive.disconnect() }) { Text("ניתוק") }; TextButton(onClick = onDismiss) { Text("סגירה") } } })
 }
