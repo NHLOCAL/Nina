@@ -28,7 +28,7 @@ object AnnotationExport {
     fun html(annotations: List<Annotation>, books: List<Book> = emptyList()): String {
         val titles = books.associate { it.id to it.title }
         val content = buildString {
-            append("<h1>מחברת הערות</h1><p>הייצוא כולל סימניות, הדגשות והערות שלא נמחקו</p>")
+            append("<h1>מחברת הערות</h1>")
             visible(annotations).forEach { annotation ->
                 append("<article><h2>").append(htmlEscape(titles[annotation.bookId] ?: annotation.bookId)).append("</h2>")
                 append("<p>").append(typeLabel(annotation.type)).append(" | ").append(Instant.ofEpochMilli(annotation.createdAt)).append(" UTC</p>")
