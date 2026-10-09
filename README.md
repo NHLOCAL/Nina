@@ -1,34 +1,93 @@
 # נינה | Nina
 
-A native Hebrew reader for Android and E Ink, based on the supplied BOOX specification. Local reading and portable backups are independent of Google services.
+Nina is a native Android reading app with a Hebrew, right-to-left interface, designed for BOOX E Ink devices. Local reading, notes and backups work without a Google account.
+
+**Status:** development build. Physical BOOX compatibility, the full Hebrew PDF acceptance gate and live Google Drive synchronization still require verification. See [acceptance and release status](docs/ACCEPTANCE.md).
+
+## Features
+
+- Read EPUB, PDF, DOCX and TXT files. EPUB uses Readium, PDF uses PDFium, and DOCX/TXT processing stays on the device.
+- Add files or scan selected folders through Android's Storage Access Framework, keeping source documents unchanged.
+- Browse the library by list, grid or folder, organize shelves, edit metadata and search Hebrew library metadata.
+- Save reading positions, bookmarks, highlights and notes. Choose from six bundled Hebrew reading fonts for EPUB and text documents.
+- Track active reading time and progress; export a standalone HTML statistics report and notes in HTML or Markdown.
+- Export and restore ZIP backups, with separate options for annotations, settings, covers and available book files.
+- Optionally synchronize library metadata, reading positions and sessions through Google Drive. Notes and highlights require opt-in; book files, covers and reader settings are not synchronized.
+
+## Install and use
+
+The configured minimum is **Android 9 (API 28)**. Emulator QA records cover Android 11 and 15; this does not establish compatibility with every device at the minimum API level.
+
+Download a development APK from [GitHub Releases](https://github.com/NHLOCAL/Nina/releases), then open it on your Android device and allow installation from that source when prompted. Development APKs use Android debug signing.
+
+1. Open Nina and use the Add action to select a book or folder.
+2. Open a book from the library. Use the reader menu for navigation, appearance and reading tools.
+3. Use the notebook for saved annotations and Settings for backups or optional Drive connection.
+
+After restoring a backup without book files, you may need to select the original folders again to restore access. Drive setup requires Google Play Services and a matching Android OAuth client; follow [Google Drive setup](docs/DRIVE_SETUP.md).
 
 ## Build
-Use JDK 17 and Android SDK Platform 37.0 (`platforms;android-37.0`). The app targets API 36 with configured minimum API 28. Runtime verification includes API 30 and API 35. Set `ANDROID_HOME` or an ignored `local.properties` containing `sdk.dir`. On Windows use PowerShell 7:
+
+Requirements:
+
+- JDK 17
+- Android SDK Platform `platforms;android-37.0` and Build Tools `37.0.0`, matching CI
+- `ANDROID_HOME`, or an untracked `local.properties` containing `sdk.dir`
+- PowerShell 7 on Windows; Android platform-tools for `adb`
+
+The project includes a Gradle wrapper. Run from the repository root:
 
 ```powershell
-.\gradlew.bat :core:test :app:assembleDebug :app:lintDebug
+.\gradlew.bat :core:test :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-## Structure
-`core` holds testable portable logic; `app` holds Android integrations and the Hebrew interface. Read [implementation decisions](docs/IMPLEMENTATION.md), [acceptance evidence](docs/ACCEPTANCE.md), and [privacy](docs/PRIVACY.md) before considering a release.
+On Linux or macOS, use `./gradlew` in place of `.\gradlew.bat`. The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`. The app compiles against API 37 and targets API 36.
 
-## Scope
-This repository is an implementation in development. A successful build is not evidence of BOOX compatibility or a completed PDF feasibility gate. Unverified acceptance items and any incomplete capabilities are listed explicitly in the acceptance record.
+## Tests
 
-## Interface and data
-The Hebrew interface uses bundled Heebo. Reading supports six offline serif and sans serif fonts, with font-aware restoration of logical text position. The header adapts to orientation and safe system insets. Tested display simulations cover 6, 7 and 7.8 inch BOOX resolutions and Page text scales up to 200 percent.
+Run unit tests and Android lint:
 
-SAF sources stay in place. Optional ZIP bundles include notes, settings, covers and available book files; checksums and bounded extraction precede transactional restore. Native PDFium and Readium handle reading, while DOCX/TXT conversion remains local. Google Drive is optional and needs the documented OAuth project configuration.
+```powershell
+.\scripts\test.ps1
+```
 
-## Validation and delivery
-Verification covers 116 passing automated checks: 57 portable core tests, 13 app unit tests and 46 distinct Android 15 instrumentation tests, including both supplied Hebrew PDF and EPUB files. Focused Android 11 checks also verify reading direction, exact single-page key movement, saved text positions, RTL contents and folder navigation. The 1,000-record library test exercises actual rendering and Hebrew search. [Reader control verification](docs/qa/reading-controls.md), [latest reader check record](docs/qa/reader-polish.json), [acceptance evidence](docs/ACCEPTANCE.md), the [earlier milestone test summary](docs/qa/test-summary.json) and [screen-size results](docs/SCREEN_SIZES.md) record the separate gates and remaining physical-device/account checks.
+Run instrumentation tests with a connected emulator or device:
 
-Local builds place the APK at `app/build/outputs/apk/debug/app-debug.apk`. The delivered development copy is `artifacts/delivery/Nina-1.0-dev.apk`; generated APKs and raw captures are ignored by Git. [7-inch portrait](docs/screenshots/page-7-portrait.png), [landscape](docs/screenshots/page-7-landscape.png) and [font selection](docs/screenshots/page-7-font-picker.png) captures are retained in the repository. Interface copy is limited to actions, status and information useful for decisions.
+```powershell
+$env:ANDROID_SERIAL = 'emulator-5554' # Replace with the serial reported by adb devices
+.\scripts\test.ps1 -Connected
+```
 
-The [browser statistics report](docs/qa/report/reading-report.html) has a Material Design inspired responsive layout, embedded Heebo, keyboard period controls, complete chart labels and print styles. The sample is an actual export from the emulator's original QA book fixtures.
+On a fresh emulator, first open a book and dismiss Android's fullscreen hint through the UI. Instrumentation tests exercise reading engines, navigation, annotations, backups and library interactions.
 
-## GitHub delivery
-Source and its complete milestone history are hosted at [NHLOCAL/Nina](https://github.com/NHLOCAL/Nina). [Development releases](https://github.com/NHLOCAL/Nina/releases) carry the tested APK, standalone report sample and SHA256 checksums. Development APKs use the Android debug signing identity; they are not certified production releases.
+[The CI workflow](.github/workflows/verify.yml) runs core and app unit tests, debug assembly and lint on pushes to `main` and on pull requests. Device tests are separate. Recorded results and remaining acceptance checks are in [acceptance status](docs/ACCEPTANCE.md) and [reader control verification](docs/qa/reading-controls.md).
 
-[GitHub Actions](https://github.com/NHLOCAL/Nina/actions/workflows/verify.yml) runs core tests, app unit tests, Android compilation and lint on pushes and pull requests. Android emulator and physical-device checks are documented separately in the acceptance record. Official actions are pinned to immutable commits, with read-only repository permissions.
+## Project structure
+
+| Path | Purpose |
+| --- | --- |
+| `app/` | Android app: Compose UI, Room storage, document access, readers, backups and Drive integration |
+| `core/` | Portable Kotlin logic: Hebrew normalization, reading sessions, backup validation, synchronization and exports |
+| `scripts/` | PowerShell build, test and screen-size QA helpers |
+| `test-data/` | Local document fixtures |
+| `docs/` | Setup, architecture, acceptance records and screenshots |
+
+## Privacy and limitations
+
+Library data is stored in private application storage. File access is limited to user-selected documents and folders. Optional Drive integration uses the `drive.file` scope; Nina does not encrypt Drive data end to end. Exported backups, notes and reports can contain private information. See [privacy](docs/PRIVACY.md).
+
+- BOOX refresh modes and physical buttons need hardware testing; the app falls back to Android rendering when the Onyx APIs are unavailable.
+- Hebrew PDF search and selection depend on the document's encoded text order. Scanned PDFs are rendered without OCR.
+- DOCX support focuses on basic text structure; complex layouts and some EPUB artwork may use fallback displays.
+- Library search indexes metadata. Full-book background text indexing is not implemented; in-book search is available for textual content.
+- Production signing, public distribution readiness and real-account Drive acceptance remain open.
+
+## Documentation
+
+- [Implementation and architecture](docs/IMPLEMENTATION.md)
+- [Acceptance evidence and outstanding checks](docs/ACCEPTANCE.md)
+- [Google Drive configuration](docs/DRIVE_SETUP.md)
+- [Screen-size QA](docs/SCREEN_SIZES.md) and [typography](docs/TYPOGRAPHY.md)
+- [Third-party dependencies and license review](docs/THIRD_PARTY.md)
+- [Sample exported reading report](docs/qa/report/reading-report.html)
