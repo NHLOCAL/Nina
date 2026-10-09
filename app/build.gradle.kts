@@ -52,6 +52,7 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("androidx.work:work-runtime-ktx:2.10.4")
     implementation("androidx.fragment:fragment-ktx:1.8.9")
+    implementation("androidx.webkit:webkit:1.17.0")
     implementation("com.google.android.material:material:1.13.0")
     implementation("com.google.android.gms:play-services-auth:21.4.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")

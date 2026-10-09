@@ -3,6 +3,15 @@
 package org.nina.app.reader
 
 import android.app.AlertDialog
+import android.content.Context
+import android.os.Build
+import android.util.AttributeSet
+import android.view.LayoutInflater
+import android.view.View
+import android.webkit.WebView
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.nina.app.fonts.BooxFontWeightGuard
 import android.os.Bundle
 import android.view.ActionMode
 import android.view.Menu
@@ -107,6 +116,23 @@ class EpubReaderActivity : TrackedReaderActivity() {
         }
     }
 
+    override fun onCreateView(parent: View?, name: String, context: Context, attrs: AttributeSet): View? {
+        if (name in setOf("org.readium.r2.navigator.R2WebView", "org.readium.r2.navigator.R2BasicWebView") &&
+            Build.MANUFACTURER.equals("ONYX", ignoreCase = true) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            // createView constructs the original XML class directly without invoking inflater factories again.
+            val inflater = LayoutInflater.from(context)
+            val web = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) inflater.createView(context, name, null, attrs)
+                else inflater.createView(name, null, attrs)) as WebView
+            WebViewCompat.addDocumentStartJavaScript(web,
+                BooxFontWeightGuard.documentStartScript(intent.getBooleanExtra("auditFontFrames", false)),
+                setOf("https://readium_package"))
+            if (intent.getBooleanExtra("auditFontFrames", false)) android.util.Log.i("NinaExternalFontProbe", "document-start registered for $name")
+            return web
+        }
+        return super.onCreateView(parent, name, context, attrs)
+    }
+
     override suspend fun openReader(uri: String) {
         val container = FrameLayout(this).apply { id = containerId; setBackgroundColor(android.graphics.Color.WHITE) }
         setContentView(container)
@@ -115,7 +141,11 @@ class EpubReaderActivity : TrackedReaderActivity() {
         val asset = retriever.retrieve(AbsoluteUrl(uri) ?: error("כתובת קובץ לא תקינה"))
             .getOrElse { error("לא ניתן לגשת ל-EPUB: ${it.message}") }
         val pub = PublicationOpener(DefaultPublicationParser(this, httpClient = http, assetRetriever = retriever, pdfFactory = null))
-            .open(asset, allowUserInteraction = false).getOrElse { asset.close(); error("לא ניתן לפתוח EPUB: ${it.message}") }
+            .open(asset, allowUserInteraction = false, onCreatePublication = {
+                if (Build.MANUFACTURER.equals("ONYX", ignoreCase = true) &&
+                    !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) BooxFontWeightGuard.preparePublication(this,
+                    auditFrames = this@EpubReaderActivity.intent.getBooleanExtra("auditFontFrames", false))
+            }).getOrElse { asset.close(); error("לא ניתן לפתוח EPUB: ${it.message}") }
         publication = pub
         val factory = EpubNavigatorFactory(pub)
         supportFragmentManager.fragmentFactory = factory.createFragmentFactory(

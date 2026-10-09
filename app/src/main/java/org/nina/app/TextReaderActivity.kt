@@ -1,6 +1,10 @@
 package org.nina.app
 
 import android.app.AlertDialog
+import android.os.Build
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.nina.app.fonts.BooxFontWeightGuard
 import android.graphics.Color
 import android.net.Uri
 import android.view.ActionMode
@@ -66,6 +70,10 @@ class TextReaderActivity : TrackedReaderActivity() {
         }.apply {
             setBackgroundColor(Color.WHITE)
             settings.javaScriptEnabled = true // Only bundled helpers; content scripts blocked by CSP.
+            if (Build.MANUFACTURER.equals("ONYX", ignoreCase = true) &&
+                WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                WebViewCompat.addDocumentStartJavaScript(this, BooxFontWeightGuard.script, setOf("https://nina.invalid"))
+            }
             settings.allowFileAccess = false; settings.allowContentAccess = false
             settings.blockNetworkLoads = true; settings.domStorageEnabled = false
             settings.cacheMode = WebSettings.LOAD_NO_CACHE
@@ -76,6 +84,9 @@ class TextReaderActivity : TrackedReaderActivity() {
                         ?: super.shouldInterceptRequest(view, request)
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
                 override fun onPageFinished(view: WebView?, url: String?) {
+                    if (Build.MANUFACTURER.equals("ONYX", ignoreCase = true)) {
+                        evaluateJavascript(BooxFontWeightGuard.script, null)
+                    }
                     val generation = fontGeneration
                     evaluateJavascript(HELPERS) {
                         val family = FontCatalog.resolve(renderedSettings.fontFamily).cssFamily
