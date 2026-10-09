@@ -1,0 +1,91 @@
+package org.nina.app.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.nina.core.Book
+import org.nina.core.BookFormat
+import org.nina.core.ReadingStatus
+import org.nina.core.Snapshot
+
+@RunWith(AndroidJUnit4::class)
+class LibraryInteractionTest {
+    @get:Rule val compose = createComposeRule()
+    private val pdf = Book(id = "71f114a2-a54a-4c80-884d-8e30f51d71cb", title = "ספר בדיקה", format = BookFormat.PDF)
+    private val epub = Book(id = "fd732af4-84ed-4e15-aa16-87e802248e89", title = "ספר נוסף", format = BookFormat.EPUB, status = ReadingStatus.READING)
+
+    private fun library(compact: Boolean = false, onSave: (Book) -> Unit = {}, onRemove: (Book) -> Unit = {}) {
+        compose.setContent {
+            NinaTheme {
+                CompositionLocalProvider(LocalCompactHeight provides compact) {
+                    Column(Modifier.width(360.dp).fillMaxSize()) {
+                        LibraryScreen(Snapshot(books = listOf(pdf, epub)), onOpen = {}, onDetails = {}, onAdd = {}, search = { emptySet() }, onSave = onSave, onRemove = onRemove)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun filter(title: String) = compose.onNode(hasText(title) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected))
+
+    @Test fun activeFormatAndReadingStatusHaveSelectedSemanticsAndFilterBooks() {
+        library()
+        filter("הכול").assertIsSelected()
+        filter("PDF").performScrollTo().performClick().assertIsSelected()
+        filter("הכול").assertIsNotSelected()
+        compose.onNodeWithText(pdf.title).assertIsDisplayed()
+        compose.onNodeWithText(epub.title).assertDoesNotExist()
+        filter("בקריאה").performScrollTo().performClick().assertIsSelected()
+        filter("PDF").assertIsNotSelected()
+        compose.onNodeWithText(epub.title).assertIsDisplayed()
+        compose.onNodeWithText(pdf.title).assertDoesNotExist()
+    }
+
+    @Test fun compactLayoutRetainsHeadingAndCanExpandSearch() {
+        library(compact = true)
+        compose.onNodeWithText("ספרייה").assertIsDisplayed()
+        compose.onNodeWithContentDescription("פתיחת חיפוש").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput(pdf.title)
+        compose.onNode(hasText(pdf.title) and !hasSetTextAction()).assertIsDisplayed()
+        compose.onNodeWithText(epub.title).assertDoesNotExist()
+        compose.onNodeWithContentDescription("ניקוי חיפוש").performClick()
+        compose.onNodeWithText(epub.title).assertIsDisplayed()
+    }
+
+    @Test fun longPressOffersReadingStatusAndRemovalRequiresConfirmation() {
+        var saved: Book? = null
+        var removed: Book? = null
+        library(onSave = { saved = it }, onRemove = { removed = it })
+        compose.onNodeWithText(pdf.title).performTouchInput { longClick() }
+        compose.onNodeWithText("פתיחת הספר").assertIsDisplayed()
+        compose.onNodeWithText("פרטים, תגיות ומדפים").assertIsDisplayed()
+        compose.onNode(hasText("הושלם") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)).performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals(ReadingStatus.FINISHED, saved?.status)
+            assertNotNull(saved?.finishedAt)
+            assertEquals(pdf.id, saved?.id)
+        }
+        compose.onNodeWithContentDescription("אפשרויות ${pdf.title}").performClick()
+        compose.onNodeWithText("הסרה מהספרייה").performScrollTo().performClick()
+        compose.onNodeWithText("להסיר את הספר מהספרייה?").assertIsDisplayed()
+        compose.runOnIdle { assertNull(removed) }
+        compose.onNodeWithText("ביטול").performClick()
+        compose.runOnIdle { assertNull(removed) }
+        compose.onNodeWithContentDescription("אפשרויות ${pdf.title}").performClick()
+        compose.onNodeWithText("הסרה מהספרייה").performScrollTo().performClick()
+        compose.onNodeWithText("הסרה מהספרייה").performClick()
+        compose.runOnIdle { assertEquals(pdf.id, removed?.id) }
+    }
+}
