@@ -1,0 +1,76 @@
+{
+  "capturedUtc": "2026-10-09T02:58:06.5562819Z",
+  "sourceCommit": "8555e26ef7624efad87e613f079e7881b395f9ec",
+  "tests": {
+    "core": 57,
+    "appUnit": 13,
+    "androidApi35FullSuite": 45,
+    "androidApi35AdditionalPrepaintRegression": 1,
+    "distinctTotal": 116,
+    "failures": 0,
+    "androidApi30ReaderInputAndContents": 5,
+    "androidApi30LibraryInteraction": 4,
+    "nativeAndSavedInputTransitions": 42,
+    "physicalBooxRealEpubFontTest": 1,
+    "physicalBooxReaderInput": 3
+  },
+  "build": {
+    "coreAndUnitTestsPassed": true,
+    "debugAndTestApksBuilt": true,
+    "lintErrors": 0,
+    "lintWarnings": 75,
+    "apkSha256": "6D115D55FE0C7F87FFFD6E0967D18BD936EE8207DE18B94E326C5DD1FA78082A",
+    "apkSignatureVerified": true,
+    "signature": "Android debug, APK v2"
+  },
+  "verification": {
+    "actualPdfAndEpub": true,
+    "pdfExactSinglePageKeys": true,
+    "initialAndRecycledRtlContents": true,
+    "numericKeyboard": true,
+    "portraitAndLandscape160PercentText": true,
+    "sliderEndpoints": true,
+    "sidePaddingDp": 24,
+    "minimumSecondaryTouchTargetDp": 48,
+    "sourceFolderNavigation": true,
+    "emulatorSettingsRestoredExactly": true,
+    "physicalReaderSettingsRestoredAfterFontTestExactly": true,
+    "physicalRequestedReaderSettingsAppliedExactly": true,
+    "installedApkMatchesDelivered": true
+  },
+  "physicalBoox": {
+    "api": 30,
+    "webView": "122.0.6261.119",
+    "observedVendorFontWeight": 900,
+    "observedSavedTurnRightAdvances": true,
+    "requestedTurnRightAdvances": false,
+    "initialFrameCheck": "Passed on supplied EPUB with all six bundled fonts",
+    "requestedDeviceDirectionUpdate": "Applied through Settings UI; all other reader preferences unchanged",
+    "guardInstalledAllFonts": true,
+    "sampledFrames": 45,
+    "badFrames": 0,
+    "regularParagraphWeight": 400,
+    "semanticEmphasisWeight": 700,
+    "fontTestSeconds": 11.312,
+    "finalTurnRightAdvances": false,
+    "nativeInputTests": 3,
+    "nativeInputTransitions": 42,
+    "nativeInputSeconds": 40.737
+  },
+  "logs": [
+    "artifacts/reading-release-check-build.log",
+    "artifacts/reading-release-api35-tests.log",
+    "artifacts/boox-prepaint-api35-tests.log",
+    "artifacts/input-and-contents-final-api30-tests.log",
+    "artifacts/folder-native-tests.log",
+    "artifacts/qa/hierarchy-readers/qa-report.json",
+    "artifacts/qa/physical-fonts/native-font-prepaint-verified.txt",
+    "artifacts/physical-reader-input-final-tests.log",
+    "artifacts/font-device-settings/rtl-final/verification.json",
+    "artifacts/qa/physical-fonts/physical-frame-summary.json"
+  ],
+  "limitations": [
+    "No certification of every BOOX firmware, E Ink refresh mode or hardware key",
+    "No live Google OAuth or two-device Drive transfer"
+  ]
+}
