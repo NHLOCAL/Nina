@@ -22,9 +22,11 @@ import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
@@ -68,6 +70,7 @@ abstract class TrackedReaderActivity : FragmentActivity() {
     private var pendingInteraction = false
     private var saveFailureReported = false
     private var readerReady = false
+    private val readerKeysDown = mutableSetOf<Int>()
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             tracker?.setScreenOn(intent?.action != Intent.ACTION_SCREEN_OFF)
@@ -175,7 +178,13 @@ abstract class TrackedReaderActivity : FragmentActivity() {
             else -> return false
         }
         val action = getSharedPreferences("reader_inputs", MODE_PRIVATE).getString("key_${event.keyCode}", if (defaultAction) "forward" else "backward")
-        if (event.action == KeyEvent.ACTION_DOWN) { activity(); when (action) { "menu" -> showReaderMenu(); "forward" -> turnPage(true); "backward" -> turnPage(false) } }
+        val activate = when (event.action) {
+            KeyEvent.ACTION_DOWN -> { readerKeysDown.add(event.keyCode); true }
+            // Android may consume the first directional key down when leaving touch mode.
+            KeyEvent.ACTION_UP -> !readerKeysDown.remove(event.keyCode) && !event.isCanceled
+            else -> false
+        }
+        if (activate) { activity(); when (action) { "menu" -> showReaderMenu(); "forward" -> turnPage(true); "backward" -> turnPage(false) } }
         return true
     }
 
@@ -243,6 +252,7 @@ abstract class TrackedReaderActivity : FragmentActivity() {
     /** Keep the document visible above every reader menu, including on tablets. */
     protected fun showReaderSheet(title: String, subtitle: String = "",
         footer: (@Composable (() -> Unit) -> Unit)? = null,
+        navigation: (@Composable (() -> Unit) -> Unit)? = null,
         content: @Composable ColumnScope.(() -> Unit) -> Unit) {
         if (isFinishing || isDestroyed) return
         val dialog = BottomSheetDialog(this)
@@ -250,9 +260,10 @@ abstract class TrackedReaderActivity : FragmentActivity() {
             setViewTreeLifecycleOwner(this@TrackedReaderActivity)
             setViewTreeSavedStateRegistryOwner(this@TrackedReaderActivity)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-            setContent { org.nina.app.ui.NinaTheme { ReaderSheetContent(title, subtitle, dialog::dismiss, footer, content) } }
+            setContent { org.nina.app.ui.NinaTheme { ReaderSheetContent(title, subtitle, dialog::dismiss, footer, navigation, content) } }
         }
-        val height = (resources.displayMetrics.heightPixels / 2).coerceAtLeast(1)
+        val halfScreen = resources.displayMetrics.heightPixels / 2
+        val height = (if (navigation != null) minOf(halfScreen, (340 * resources.displayMetrics.density).toInt()) else halfScreen).coerceAtLeast(1)
         dialog.setContentView(sheet, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, height))
         dialog.behavior.apply {
             isFitToContents = true
@@ -281,11 +292,50 @@ abstract class TrackedReaderActivity : FragmentActivity() {
     }
 
     @Composable
-    protected fun ReaderLibraryFooter(dismiss: () -> Unit) {
-        OutlinedButton(onClick = { dismiss(); finish() }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 48.dp)) {
-            Icon(Icons.AutoMirrored.Outlined.MenuBook, null)
-            Spacer(Modifier.width(8.dp))
-            Text("חזרה לספרייה")
+    protected fun ReaderMenuHeader(dismiss: () -> Unit) {
+        if (LocalConfiguration.current.screenHeightDp < 500) return
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            TextButton(onClick = { dismiss(); finish() }, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "חזרה לספרייה" }) {
+                Icon(Icons.AutoMirrored.Outlined.MenuBook, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp)); Text("ספרייה")
+            }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = dismiss) { Icon(Icons.Outlined.Close, "סגירה וחזרה לקריאה") }
+        }
+    }
+
+    @Composable
+    protected fun ReaderPrimaryTools(dismiss: () -> Unit, onSearch: () -> Unit, onContents: (() -> Unit)? = null) {
+        val compact = LocalConfiguration.current.screenHeightDp < 500
+        val tools = buildList {
+            if (compact) add(ReaderTool("ספרייה", Icons.AutoMirrored.Outlined.MenuBook, { dismiss(); finish() }, "חזרה לספרייה"))
+            addAll(listOf(
+                ReaderTool("תוכן", Icons.AutoMirrored.Outlined.FormatListBulleted, { dismiss(); onContents?.invoke() }, "תוכן עניינים", enabled = onContents != null),
+                ReaderTool("חיפוש", Icons.Outlined.Search, { dismiss(); onSearch() }, "חיפוש בספר"),
+                ReaderTool("סימנייה", Icons.Outlined.BookmarkAdd, { dismiss(); saveAnnotation(AnnotationType.BOOKMARK) }, "הוספת סימנייה")
+            ))
+            if (compact) add(ReaderTool("סגירה", Icons.Outlined.Close, dismiss, "סגירה וחזרה לקריאה"))
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = if (compact) 0.dp else 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            tools.forEach { tool ->
+                FilledTonalButton(tool.onClick, enabled = tool.enabled, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    .semantics { contentDescription = tool.description }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Icon(tool.icon, null, Modifier.size(20.dp))
+                    if (LocalConfiguration.current.fontScale < 1.5f && !compact) {
+                        Spacer(Modifier.width(6.dp)); Text(tool.label, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+        HorizontalDivider()
+    }
+
+    @Composable
+    protected fun ReaderSecondaryTools(dismiss: () -> Unit, onDisplay: () -> Unit) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ReaderQuickAction("תצוגה", Icons.Outlined.Tune, { dismiss(); onDisplay() }, Modifier.weight(1f).semantics { contentDescription = "אפשרויות תצוגה" })
+            IconButton(onClick = { dismiss(); inputSettings() }) { Icon(Icons.Outlined.TouchApp, "כפתורים ואזורי הקשה") }
+            IconButton(onClick = { if (!eink.fullRefresh()) toast("בוצע רענון Android; רענון חומרת BOOX אינו זמין") }) { Icon(Icons.Outlined.Refresh, "רענון המסך") }
         }
     }
 
@@ -303,6 +353,27 @@ abstract class TrackedReaderActivity : FragmentActivity() {
         val field = EditText(this).apply { setPadding(24, 16, 24, 16); layoutDirection = View.LAYOUT_DIRECTION_RTL }
         AlertDialog.Builder(this).setTitle(title).setView(field)
             .setPositiveButton("אישור") { _, _ -> action(field.text.toString()) }.setNegativeButton("ביטול", null).show()
+    }
+
+    /** Configure both the popup and each recycled row before their first draw. */
+    protected fun showRtlListDialog(title: String, labels: List<String>, onChoice: (Int) -> Unit) {
+        val adapter = object : android.widget.ArrayAdapter<String>(this, android.R.layout.select_dialog_item, labels) {
+            override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
+                super.getView(position, convertView, parent).apply {
+                    layoutDirection = View.LAYOUT_DIRECTION_RTL
+                    textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                    textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                }
+        }
+        val dialog = AlertDialog.Builder(this).setTitle(title).setAdapter(adapter) { _, index -> onChoice(index) }.create()
+        dialog.window?.decorView?.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        dialog.create()
+        dialog.listView.apply {
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            textDirection = View.TEXT_DIRECTION_RTL
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        }
+        dialog.show()
     }
 
     protected fun copyText(text: String) {
@@ -336,7 +407,7 @@ abstract class TrackedReaderActivity : FragmentActivity() {
         .setMessage(org.nina.app.UserErrors.describe(error)).setPositiveButton("סגירה", null).show() }
 
     override fun onResume() { super.onResume(); foreground = true; tracker?.setForeground(true) }
-    override fun onPause() { tracker?.setForeground(false); foreground = false; persistCheckpoint(); super.onPause() }
+    override fun onPause() { readerKeysDown.clear(); tracker?.setForeground(false); foreground = false; persistCheckpoint(); super.onPause() }
     override fun onSaveInstanceState(outState: Bundle) { outState.putString("readerLocator", currentLocator.ifBlank { initialLocator }); persistCheckpoint(); super.onSaveInstanceState(outState) }
     override fun onDestroy() { if (receiverRegistered) unregisterReceiver(screenReceiver); persistCheckpoint(final = true); checkpoints.close(); super.onDestroy() }
 }

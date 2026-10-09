@@ -1,51 +1,43 @@
 package org.nina.app
 
 import android.app.AlertDialog
-import android.os.Build
-import androidx.webkit.WebViewCompat
-import androidx.webkit.WebViewFeature
-import org.nina.app.fonts.BooxFontWeightGuard
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.view.ActionMode
 import android.view.Menu
 import android.view.MenuItem
 import android.view.MotionEvent
 import android.webkit.*
-import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
-import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.FontDownload
 import androidx.compose.material.icons.outlined.FormatAlignJustify
 import androidx.compose.material.icons.outlined.FormatLineSpacing
-import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.MyLocation
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SpaceBar
 import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material.icons.outlined.TextFields
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.outlined.TextDecrease
+import androidx.compose.material.icons.outlined.TextIncrease
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import java.nio.charset.CharacterCodingException
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import org.json.JSONObject
 import org.nina.app.documents.Documents
 import org.nina.app.documents.DocumentContent
 import org.nina.app.reader.TrackedReaderActivity
-import org.nina.app.reader.ReaderAction
-import org.nina.app.reader.ReaderQuickAction
+import org.nina.app.reader.ReaderJumpControl
+import org.nina.app.reader.ReaderTool
 import org.nina.app.fonts.FontCatalog
+import org.nina.app.fonts.BooxFontWeightGuard
 import org.nina.core.*
 import kotlin.math.roundToInt
 
@@ -59,6 +51,7 @@ class TextReaderActivity : TrackedReaderActivity() {
     private var renderedSettings = ReaderSettings()
     private var pinnedAnchor: JSONObject? = null
     private var fontGeneration = 0
+    private val settingsUpdates = Mutex()
     private val history = ArrayDeque<String>()
     private var touchX = 0f; private var touchY = 0f; private var touchTime = 0L
 
@@ -133,7 +126,7 @@ class TextReaderActivity : TrackedReaderActivity() {
         val direction = when (book?.direction) { "ltr" -> "ltr"; "rtl" -> "rtl"; else -> "auto" }
         val family = FontCatalog.cssFamilyStack(settings.fontFamily)
         val align = when (settings.alignment) { "justify" -> "justify"; "center" -> "center"; else -> "start" }
-        val html = """<!doctype html><html lang="he" dir="$direction"><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; font-src 'self'"><style>${FontCatalog.webFontCss()}html{background:#fff;color:#111}body{margin:0;padding:${settings.marginsDp}px;font-family:$family;font-weight:${settings.fontWeight.coerceIn(100, 900)};font-size:${settings.fontSizeSp}px;line-height:${settings.lineHeight};text-align:$align}p{margin:0 0 1em}h1,h2,h3{line-height:1.3}#marks{pointer-events:none;position:absolute;inset:0}#marks div{position:absolute;background:rgba(70,70,70,.18);border-bottom:1px solid #555}::selection{background:#bbb;color:#111}</style></head><body><main id="text">${parsed.html}</main><div id="marks" aria-hidden="true"></div></body></html>"""
+        val html = """<!doctype html><html lang="he" dir="$direction"><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; font-src 'self'"><style>${FontCatalog.webFontCss()}html{background:#fff;color:#111}body{margin:0;padding:${settings.marginsDp}px;font-family:$family;font-weight:${settings.fontWeight.coerceIn(100, 900)};font-size:${settings.fontSizeSp}px;line-height:${settings.lineHeight};text-align:$align}p{margin:0;margin-block-end:1.25em}h1,h2,h3,h4,h5,h6{line-height:1.3;margin-block-start:1.75em;margin-block-end:0.75em}#text>:first-child{margin-block-start:0}#marks{pointer-events:none;position:absolute;inset:0}#marks div{position:absolute;background:rgba(70,70,70,.18);border-bottom:1px solid #555}::selection{background:#bbb;color:#111}</style></head><body><main id="text">${parsed.html}</main><div id="marks" aria-hidden="true"></div></body></html>"""
         pageLoaded = false
         fontGeneration++
         web.loadDataWithBaseURL("https://nina.invalid/", html, "text/html", "UTF-8", null)
@@ -150,9 +143,13 @@ class TextReaderActivity : TrackedReaderActivity() {
     override fun turnPage(forward: Boolean) {
         pinnedAnchor = null
         activity()
-        web.scrollBy(0, (if (forward) 1 else -1) * (web.height - 32).coerceAtLeast(1))
-        eink.pageTurn(repository.settings.value.refreshEveryPages)
-        saveLocation()
+        // Read the DOM anchor after its scroll changes, rather than before WebView synchronizes native scrolling.
+        web.evaluateJavascript("window.scrollBy(0, ${if (forward) 1 else -1} * Math.max(1, window.innerHeight - 32));") {
+            if (!isDestroyed && !isFinishing) {
+                eink.pageTurn(repository.settings.value.refreshEveryPages)
+                saveLocation()
+            }
+        }
     }
 
     private fun saveLocation() {
@@ -180,40 +177,43 @@ class TextReaderActivity : TrackedReaderActivity() {
     override fun returnFromNavigation(): Boolean = history.removeLastOrNull()?.let { goTo(it, false); true } ?: false
 
     override fun showReaderMenu() {
+        val navigationOrigin = currentLocator
         showReaderSheet(book?.title ?: "קריאה", "${(progression * 100).roundToInt()}% מהספר",
-            footer = { dismiss -> ReaderLibraryFooter(dismiss) }) { dismiss ->
-            var tab by remember { mutableIntStateOf(0) }
-            TabRow(selectedTabIndex = tab) {
-                listOf("ניווט", "תצוגה", "עוד").forEachIndexed { index, label ->
-                    Tab(selected = tab == index, onClick = { tab = index }, text = { Text(label) })
-                }
-            }
-            when (tab) {
-                0 -> {
-                    ReaderAction("קפיצה למיקום בספר", Icons.Outlined.MyLocation, { dismiss(); positionDialog() })
-                    ReaderAction("תוכן עניינים", Icons.AutoMirrored.Outlined.FormatListBulleted, { dismiss(); contentsDialog() })
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ReaderQuickAction("חיפוש", Icons.Outlined.Search, { dismiss(); searchDialog() }, Modifier.weight(1f))
-                        ReaderQuickAction("סימנייה", Icons.Outlined.BookmarkBorder, { dismiss(); saveAnnotation(AnnotationType.BOOKMARK) }, Modifier.weight(1f))
-                    }
-                }
-                1 -> readerPreferencesActions(dismiss)
-                else -> {
-                    ReaderAction("כפתורים ואזורי הקשה", Icons.Outlined.Keyboard, { dismiss(); inputSettings() })
-                    if (book?.format == BookFormat.TXT) ReaderAction("קידוד הטקסט", Icons.Outlined.Code, { dismiss(); encodingDialog() }, encoding)
-                    ReaderAction("רענון המסך", Icons.Outlined.Refresh, { dismiss(); if (!eink.fullRefresh()) toast("רענון Android בוצע. רענון חומרת BOOX אינו זמין") })
-                }
-            }
+            navigation = { dismiss ->
+                ReaderMenuHeader(dismiss)
+                ReaderJumpControl(current = (progression * 100).roundToInt(), total = 100, label = "אחוז",
+                    onPreviewJump = { jumpToProgress(it, remember = false) },
+                    onConfirmedJump = { percent ->
+                        dismiss()
+                        if (navigationOrigin.isNotBlank()) history.addLast(navigationOrigin)
+                        jumpToProgress(percent, remember = false)
+                    }, enabled = pageLoaded && domText.isNotEmpty(), min = 0)
+                ReaderPrimaryTools(dismiss, ::searchDialog, ::contentsDialog)
+            }) { dismiss ->
+            readerAppearance(dismiss)
+            ReaderSecondaryTools(dismiss, ::displaySettings)
         }
     }
 
-    private fun positionDialog() {
-        if (!pageLoaded || domText.isEmpty()) { toast("הטקסט עדיין נטען"); return }
-        showReaderSlider("קפיצה למיקום בספר", (progression * 100).toFloat(), 0f..100f,
-            format = { "${it.roundToInt()}%" }) { percent ->
-            val start = (percent / 100f * domText.lastIndex).roundToInt().coerceIn(0, domText.lastIndex)
-            goTo(JSONObject().put("start", start).put("end", start + 1).toString())
-        }
+    private fun displaySettings() {
+        showReaderSheet("תצוגת הספר") { dismiss -> readerTools(dismiss) }
+    }
+
+    @Composable
+    private fun readerAppearance(dismiss: () -> Unit) {
+        val s by repository.settings.collectAsStateWithLifecycle()
+        org.nina.app.reader.ReaderTextAppearance(FontCatalog.resolve(s.fontFamily).label, s.fontSizeSp.roundToInt(), chooseFont = {
+            dismiss()
+            AlertDialog.Builder(this@TextReaderActivity).setTitle("גופן הקריאה")
+                .setItems(FontCatalog.choices.map { it.label }.toTypedArray()) { _, i -> update { it.copy(fontFamily = FontCatalog.choices[i].id) } }.show()
+        }, decrease = { update { it.copy(fontSizeSp = (it.fontSizeSp - 2).coerceAtLeast(12f)) } },
+            increase = { update { it.copy(fontSizeSp = (it.fontSizeSp + 2).coerceAtMost(60f)) } })
+    }
+
+    private fun jumpToProgress(percent: Int, remember: Boolean) {
+        if (!pageLoaded || domText.isEmpty()) return
+        val start = (percent.coerceIn(0, 100) / 100f * domText.lastIndex).roundToInt()
+        goTo(JSONObject().put("start", start).put("end", start + 1).toString(), remember)
     }
 
     private fun searchDialog() {
@@ -233,47 +233,58 @@ class TextReaderActivity : TrackedReaderActivity() {
     private fun contentsDialog() {
         val headings = document?.headings.orEmpty()
         if (headings.isEmpty()) { toast("אין כותרות בקובץ"); return }
-        AlertDialog.Builder(this).setTitle("תוכן עניינים").setItems(headings.toTypedArray()) { _, selected ->
+        showRtlListDialog("תוכן עניינים", headings) { selected ->
             val start = domText.indexOf(headings[selected])
             if (start >= 0) goTo(JSONObject().put("start", start).put("end", start + headings[selected].length).toString())
-        }.show()
+        }
     }
 
     @Composable
-    private fun ColumnScope.readerPreferencesActions(dismiss: () -> Unit) {
+    private fun readerTools(dismiss: () -> Unit) {
         val s by repository.settings.collectAsStateWithLifecycle()
-        ReaderAction("גודל טקסט", Icons.Outlined.TextFields, {
-            dismiss(); showReaderSlider("גודל טקסט", s.fontSizeSp, 16f..40f, steps = 23) { value -> update { it.copy(fontSizeSp = value) } }
-        }, s.fontSizeSp.roundToInt().toString())
-        ReaderAction("משקל הטקסט", Icons.Outlined.Contrast, {
-            dismiss(); showReaderSlider("משקל הטקסט", s.fontWeight.toFloat(), 300f..700f, steps = 7,
-                format = { FontCatalog.weightLabel(it.roundToInt()) }) { value -> update { it.copy(fontWeight = value.roundToInt()) } }
-        }, FontCatalog.weightLabel(s.fontWeight))
-        ReaderAction("ריווח שורות", Icons.Outlined.FormatLineSpacing, {
-            dismiss(); showReaderSlider("ריווח שורות", s.lineHeight, 1.2f..2.4f, steps = 11,
-                format = { String.format(java.util.Locale.ROOT, "%.1f", it) }) { value -> update { it.copy(lineHeight = value) } }
-        }, String.format(java.util.Locale.ROOT, "%.1f", s.lineHeight))
-        ReaderAction("שוליים", Icons.Outlined.SpaceBar, {
-            dismiss(); showReaderSlider("רוחב השוליים", s.marginsDp.toFloat(), 8f..48f, steps = 19) { value -> update { it.copy(marginsDp = value.roundToInt()) } }
-        }, s.marginsDp.toString())
-        ReaderAction("גופן", Icons.Outlined.FontDownload, {
-            dismiss(); AlertDialog.Builder(this@TextReaderActivity).setTitle("גופן הקריאה").setItems(FontCatalog.choices.map { it.label }.toTypedArray()) { _, i -> update { it.copy(fontFamily = FontCatalog.choices[i].id) } }.show()
-        }, FontCatalog.resolve(s.fontFamily).label)
-        ReaderAction("יישור הטקסט", Icons.Outlined.FormatAlignJustify, {
-            dismiss(); AlertDialog.Builder(this@TextReaderActivity).setTitle("יישור הטקסט").setItems(arrayOf("לפי הכיוון", "יישור מלא", "מרכז")) { _, i -> update { it.copy(alignment = listOf("start", "justify", "center")[i]) } }.show()
-        })
-        ReaderAction("כיוון הטקסט", Icons.Outlined.SwapHoriz, {
-            dismiss(); AlertDialog.Builder(this@TextReaderActivity).setTitle("כיוון הטקסט").setItems(arrayOf("לפי התוכן", "עברית RTL", "אנגלית LTR")) { _, i -> lifecycleScope.launch {
-                book?.let { old -> book = old.copy(direction = listOf("auto", "rtl", "ltr")[i]); repository.updateBook(book!!); initialLocator = currentLocator; displayDocument() }
-            } }.show()
-        })
+        buildList {
+            add(ReaderTool("גופן", Icons.Outlined.FontDownload, {
+                dismiss(); AlertDialog.Builder(this@TextReaderActivity).setTitle("גופן הקריאה").setItems(FontCatalog.choices.map { it.label }.toTypedArray()) { _, i -> update { it.copy(fontFamily = FontCatalog.choices[i].id) } }.show()
+            }, description = "גופן"))
+            add(ReaderTool("קטן", Icons.Outlined.TextDecrease, {
+                update { it.copy(fontSizeSp = (it.fontSizeSp - 2).coerceAtLeast(12f)) }
+            }, description = "הקטנת הטקסט", enabled = s.fontSizeSp > 12f))
+            add(ReaderTool("גדול", Icons.Outlined.TextIncrease, {
+                update { it.copy(fontSizeSp = (it.fontSizeSp + 2).coerceAtMost(60f)) }
+            }, description = "הגדלת הטקסט", enabled = s.fontSizeSp < 60f))
+            add(ReaderTool("משקל", Icons.Outlined.Contrast, {
+                dismiss(); showReaderSlider("משקל הטקסט", s.fontWeight.toFloat(), 300f..700f, steps = 7,
+                    format = { FontCatalog.weightLabel(it.roundToInt()) }) { value -> update { it.copy(fontWeight = value.roundToInt()) } }
+            }, description = "משקל הטקסט"))
+            add(ReaderTool("שורות", Icons.Outlined.FormatLineSpacing, {
+                dismiss(); showReaderSlider("ריווח שורות", s.lineHeight, 1.2f..2.4f, steps = 11,
+                    format = { String.format(java.util.Locale.ROOT, "%.1f", it) }) { value -> update { it.copy(lineHeight = value) } }
+            }, description = "ריווח שורות"))
+            add(ReaderTool("שוליים", Icons.Outlined.SpaceBar, {
+                dismiss(); showReaderSlider("רוחב השוליים", s.marginsDp.toFloat(), 8f..48f, steps = 19) { value -> update { it.copy(marginsDp = value.roundToInt()) } }
+            }, description = "שוליים"))
+            add(ReaderTool("יישור", Icons.Outlined.FormatAlignJustify, {
+                dismiss(); AlertDialog.Builder(this@TextReaderActivity).setTitle("יישור הטקסט").setItems(arrayOf("לפי הכיוון", "יישור מלא", "מרכז")) { _, i -> update { it.copy(alignment = listOf("start", "justify", "center")[i]) } }.show()
+            }, description = "יישור הטקסט"))
+            add(ReaderTool("כיוון", Icons.Outlined.SwapHoriz, {
+                dismiss(); AlertDialog.Builder(this@TextReaderActivity).setTitle("כיוון הטקסט").setItems(arrayOf("לפי התוכן", "עברית RTL", "אנגלית LTR")) { _, i -> lifecycleScope.launch {
+                    book?.let { old -> book = old.copy(direction = listOf("auto", "rtl", "ltr")[i]); repository.updateBook(book!!); initialLocator = currentLocator; displayDocument() }
+                } }.show()
+            }, description = "כיוון הטקסט"))
+            add(ReaderTool("כפתורים", Icons.Outlined.TouchApp, { dismiss(); inputSettings() }, description = "כפתורים ואזורי הקשה"))
+            if (book?.format == BookFormat.TXT) add(ReaderTool("קידוד", Icons.Outlined.Code, { dismiss(); encodingDialog() }, description = "קידוד הטקסט"))
+        }.filterNot { it.label in listOf("גופן", "קטן", "גדול", "כפתורים") }.forEach { tool ->
+            org.nina.app.reader.ReaderAction(tool.description, tool.icon, tool.onClick, enabled = tool.enabled)
+        }
     }
     private fun update(transform: (ReaderSettings) -> ReaderSettings) { lifecycleScope.launch {
-        val next = transform(repository.snapshot().settings)
-        val anchor = currentLocator
-        repository.updateSettings(next)
-        initialLocator = anchor
-        displayDocument(next)
+        settingsUpdates.withLock {
+            val next = transform(repository.snapshot().settings)
+            val anchor = currentLocator
+            repository.updateSettings(next)
+            initialLocator = anchor
+            displayDocument(next)
+        }
     } }
     private fun encodingDialog() { val encodings = arrayOf("UTF-8", "windows-1255", "ISO-8859-8", "UTF-16LE", "UTF-16BE"); AlertDialog.Builder(this).setTitle("קידוד הקובץ").setItems(encodings) { _, i -> encoding = encodings[i]; lifecycleScope.launch { runCatching { loadDocument() }.onFailure { showError(it) } } }.show() }
 

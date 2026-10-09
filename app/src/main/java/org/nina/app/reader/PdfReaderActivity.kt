@@ -19,10 +19,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -132,43 +128,32 @@ class PdfReaderActivity : TrackedReaderActivity() {
 
     override fun showReaderMenu() {
         if (!::pageView.isInitialized) return
-        showReaderSheet(book?.title ?: "PDF", footer = { dismiss -> ReaderLibraryFooter(dismiss) }) { dismiss ->
-            var tab by remember { mutableIntStateOf(0) }
-            TabRow(selectedTabIndex = tab) {
-                listOf("ניווט", "תצוגה", "עוד").forEachIndexed { index, label -> Tab(selected = tab == index, onClick = { tab = index }, text = { Text(label) }) }
-            }
-            when (tab) {
-                0 -> {
-                    var target by remember { mutableStateOf((page + 1).toString()) }
-                    val number = target.toIntOrNull()
-                    val valid = number != null && number in 1..engine.pageCount
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedTextField(target, { target = it }, Modifier.weight(1f).semantics { contentDescription = "מעבר לעמוד" },
-                            prefix = { Text("עמוד", style = MaterialTheme.typography.labelLarge) },
-                            singleLine = true, isError = !valid, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = { if (valid) { dismiss(); goToPage(number!! - 1) } }),
-                            suffix = { Text("/ ${engine.pageCount}", style = MaterialTheme.typography.labelSmall) })
-                        Button(enabled = valid, onClick = { dismiss(); goToPage(number!! - 1) }) { Text("מעבר") }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ReaderQuickAction("חיפוש", Icons.Outlined.Search, { dismiss(); searchDialog() }, Modifier.weight(1f))
-                        ReaderQuickAction("סימנייה", Icons.Outlined.BookmarkAdd, { dismiss(); saveAnnotation(AnnotationType.BOOKMARK) }, Modifier.weight(1f))
-                    }
-                }
-                1 -> {
-                    ReaderAction("חיתוך שוליים", Icons.Outlined.Crop, { dismiss(); cropDialog() }, if (autoCrop) "חיתוך אוטומטי פעיל" else "תצוגה מקדימה והתאמה לכל צד")
-                    ReaderAction("התאמה לעמוד", Icons.Outlined.FitScreen, { dismiss(); pageView.zoom = 1f; pageView.panX = 0f; pageView.panY = 0f; renderCurrentPage() })
-                    ReaderAction("התאמה לרוחב", Icons.Outlined.WidthFull, { dismiss(); fitWidth() })
-                    ReaderAction("סיבוב 90 מעלות", Icons.Outlined.Rotate90DegreesCcw, { dismiss(); pageView.rotation = (pageView.rotation + 90) % 360; renderCurrentPage() })
-                    ReaderAction("ניגודיות", Icons.Outlined.Contrast, { dismiss(); showReaderSlider("ניגודיות", pageView.contrast, 0.5f..2.5f,
-                        format = { "${(it * 100).roundToInt()}%" }) { pageView.contrast = it; pageView.invalidate(); saveViewPosition() } })
-                }
-                else -> {
-                    ReaderAction("כפתורים ואזורי הקשה", Icons.Outlined.TouchApp, { dismiss(); inputSettings() })
-                    ReaderAction("רענון מלא", Icons.Outlined.Refresh, { dismiss(); if (!eink.fullRefresh()) toast("בוצע רענון Android; רענון חומרת BOOX אינו זמין") })
+        var menuPage by mutableIntStateOf(page + 1)
+        showReaderSheet(book?.title ?: "PDF", navigation = { dismiss ->
+            ReaderMenuHeader(dismiss)
+            ReaderJumpControl(menuPage, engine.pageCount, "עמוד",
+                onPreviewJump = { menuPage = it; goToPage(it - 1) },
+                onConfirmedJump = { dismiss(); goToPage(it - 1) })
+            ReaderPrimaryTools(dismiss, ::searchDialog)
+        }) { dismiss ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    ReaderTool("חיתוך", Icons.Outlined.Crop, { dismiss(); cropDialog() }, "חיתוך שוליים"),
+                    ReaderTool("עמוד", Icons.Outlined.FitScreen, { pageView.zoom = 1f; pageView.panX = 0f; pageView.panY = 0f; renderCurrentPage() }, "התאמה לעמוד"),
+                    ReaderTool("רוחב", Icons.Outlined.WidthFull, { fitWidth() }, "התאמה לרוחב")
+                ).forEach { tool ->
+                    ReaderQuickAction(tool.label, tool.icon, tool.onClick, Modifier.weight(1f).semantics { contentDescription = tool.description })
                 }
             }
+            ReaderSecondaryTools(dismiss, ::displaySettings)
+        }
+    }
+
+    private fun displaySettings() {
+        showReaderSheet("תצוגת הספר") { dismiss ->
+            ReaderAction("סיבוב 90 מעלות", Icons.Outlined.Rotate90DegreesCcw, { pageView.rotation = (pageView.rotation + 90) % 360; renderCurrentPage() })
+            ReaderAction("ניגודיות", Icons.Outlined.Contrast, { dismiss(); showReaderSlider("ניגודיות", pageView.contrast, 0.5f..2.5f,
+                format = { "${(it * 100).roundToInt()}%" }) { pageView.contrast = it; pageView.invalidate(); saveViewPosition() } })
         }
     }
 
