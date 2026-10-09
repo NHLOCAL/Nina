@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -124,20 +123,17 @@ val LocalCompactHeight = staticCompositionLocalOf { false }
 }
 
 @Composable private fun CompactNavigation(selected: Int, onSelect: (Int) -> Unit) {
+    val navigationHeight = if (LocalDensity.current.fontScale >= 1.5f) 88.dp else 72.dp
     Surface(color = Paper) {
         Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))) {
             HorizontalDivider(color = Rule)
-            Row(Modifier.fillMaxWidth()) {
+            NavigationBar(modifier = Modifier.height(navigationHeight), containerColor = Paper, tonalElevation = 0.dp,
+                windowInsets = WindowInsets(0, 0, 0, 0)) {
                 destinations.forEachIndexed { index, destination ->
-                    Column(Modifier.weight(1f).heightIn(min = 64.dp)
-                        .selectable(selected = selected == index, role = Role.Tab, onClick = { onSelect(index) })
-                        .padding(horizontal = 4.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center) {
-                        Icon(destination.icon, null, Modifier.size(22.dp))
-                        Text(destination.title, style = MaterialTheme.typography.labelSmall, fontWeight = if (selected == index) FontWeight.Bold else FontWeight.Normal,
-                            textDecoration = if (selected == index) TextDecoration.Underline else TextDecoration.None,
-                            modifier = Modifier.padding(top = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
+                    NavigationBarItem(selected = selected == index, onClick = { onSelect(index) },
+                        icon = { Icon(destination.icon, null) },
+                        label = { Text(destination.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer))
                 }
             }
         }
@@ -176,9 +172,10 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun LibraryScreen(snapshot: Snapshot, onOpen: (Book) -> Unit, onDetails: (Book) -> Unit, onAdd: () -> Unit, search: suspend (String) -> Set<String>,
     onSave: (Book) -> Unit, onRemove: (Book) -> Unit, bottomContentPadding: Dp = 24.dp) {
-    var query by rememberSaveable { mutableStateOf("") }; var filter by rememberSaveable { mutableStateOf("הכול") }; var shelf by rememberSaveable { mutableStateOf("כל המדפים") }
-    var grid by rememberSaveable { mutableStateOf(true) }; var sort by rememberSaveable { mutableIntStateOf(0) }; var sortMenu by remember { mutableStateOf(false) }
     val compact = LocalCompactHeight.current
+    val fontScale = LocalDensity.current.fontScale
+    var query by rememberSaveable { mutableStateOf("") }; var filter by rememberSaveable { mutableStateOf("הכול") }; var shelf by rememberSaveable { mutableStateOf("כל המדפים") }
+    var grid by rememberSaveable { mutableStateOf(!(compact && fontScale >= 1.5f)) }; var sort by rememberSaveable { mutableIntStateOf(0) }; var sortMenu by remember { mutableStateOf(false) }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var menuBookId by rememberSaveable { mutableStateOf<String?>(null) }
     var removalBookId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -189,7 +186,6 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
         val haystack = HebrewNormalizer.normalize(listOf(b.title, b.author, b.series, b.tags.joinToString(" ")).joinToString(" "))
         (haystack.contains(HebrewNormalizer.normalize(query)) || b.id in indexedMatches) && (filter == "הכול" || statusLabel(b.status) == filter || b.format.name == filter) && (shelf == "כל המדפים" || shelf in b.shelves)
     }.let { list -> when (sort) { 1 -> list.sortedBy { it.title }; 2 -> list.sortedBy { it.author }; 3 -> list.sortedByDescending { progress(snapshot, it.id) }; 4 -> list.sortedByDescending { b -> snapshot.sessions.filter { it.bookId == b.id }.sumOf { it.activeMillis } }; else -> list.sortedByDescending { b -> snapshot.positions.filter { it.bookId == b.id }.maxOfOrNull { it.updatedAt } ?: b.updatedAt } } }
-    val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val inlineSearch = allBooks.isNotEmpty() && maxWidth >= 560.dp && fontScale <= 1.3f
         Column {
@@ -223,7 +219,7 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
         (listOf("כל המדפים") + shelves).forEach { text -> LibraryFilter(text, shelf == text, Icons.Outlined.Folder) { shelf = text } }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("${books.size} ספרים", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = Quiet)
+        Text(if (books.size == 1) "ספר אחד" else "${books.size} ספרים", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = Quiet)
         Box {
             TextButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Outlined.Sort, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text(listOf("עדכון אחרון", "שם הספר", "מחבר", "התקדמות", "זמן קריאה")[sort]) }
             DropdownMenu(sortMenu, { sortMenu = false }) { listOf("עדכון אחרון", "שם הספר", "מחבר", "התקדמות", "זמן קריאה").forEachIndexed { index, name -> DropdownMenuItem(text = { Text(name) }, onClick = { sort = index; sortMenu = false }) } }
@@ -282,11 +278,11 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
     val sheetHeight = LocalConfiguration.current.screenHeightDp.dp * .5f
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Paper,
             dragHandle = null) {
-            Column(Modifier.fillMaxWidth().heightIn(max = sheetHeight)) {
+            Column(Modifier.fillMaxWidth().heightIn(max = sheetHeight).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(book.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
-                        Text("${book.format.name} · ${statusLabel(book.status)}", style = MaterialTheme.typography.bodySmall, color = Quiet)
+                        Text(book.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                        Text("${book.format.name} · ${statusLabel(book.status)}", style = MaterialTheme.typography.bodySmall, color = Quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "סגירת אפשרויות הספר") }
                 }

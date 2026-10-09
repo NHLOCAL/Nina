@@ -179,10 +179,10 @@ try {
             Start-Sleep -Milliseconds $SettleMilliseconds
             $pixelWidth = if ($case.Rotation -eq 0) { $case.Width } else { $case.Height }
             $pixelHeight = if ($case.Rotation -eq 0) { $case.Height } else { $case.Width }
-            $library = Capture-Screen "$($case.Id)-library" @('נינה', 'ספרייה', 'מחברת', 'סטטיסטיקות', 'הגדרות', 'הוספה') $pixelWidth $pixelHeight
+            $library = Capture-Screen "$($case.Id)-library" @('ספרייה', 'מחברת', 'סטטיסטיקות', 'הגדרות', 'הוספה') $pixelWidth $pixelHeight
             $screens += $library | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
             Tap-Label $library.Tree 'הגדרות'
-            $settings = Capture-Screen "$($case.Id)-settings" @('נינה', 'טיפוגרפיה ועימוד', 'ספרייה', 'מחברת', 'סטטיסטיקות', 'הגדרות') $pixelWidth $pixelHeight
+            $settings = Capture-Screen "$($case.Id)-settings" @('טיפוגרפיה ועימוד', 'ספרייה', 'מחברת', 'סטטיסטיקות', 'הגדרות') $pixelWidth $pixelHeight
             $screens += $settings | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
             Tap-Label $settings.Tree 'טיפוגרפיה ועימוד'
             $typography = Capture-Screen "$($case.Id)-typography" @('טיפוגרפיה ועימוד', 'שמירה', 'ביטול') $pixelWidth $pixelHeight
