@@ -119,7 +119,11 @@ class NinaRepository(private val context: Context, databaseName: String = "nina.
         replace(SyncReducer.apply(current, operations, includeAnnotations = current.settings.syncAnnotations))
     }
 
-    fun close() { scope.cancel(); database.close() }
+    fun close() {
+        // A cancelled Room observer can still be finishing a query. Wait before closing its pool.
+        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
+        database.close()
+    }
 
     suspend fun recoverInterruptedSessions() {
         snapshot().sessions.filter { !it.finalized }.forEach { session ->
