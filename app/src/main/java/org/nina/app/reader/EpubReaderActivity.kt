@@ -11,8 +11,31 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.CheckBox
 import android.widget.EditText
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.FontDownload
+import androidx.compose.material.icons.outlined.FormatAlignJustify
+import androidx.compose.material.icons.outlined.FormatLineSpacing
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SpaceBar
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -35,12 +58,14 @@ import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.services.search.SearchService
 import org.readium.r2.shared.publication.services.search.search
+import org.readium.r2.shared.publication.services.positions
 import org.readium.r2.shared.util.AbsoluteUrl
 import org.readium.r2.shared.util.getOrElse
 import org.readium.r2.shared.util.asset.AssetRetriever
 import org.readium.r2.shared.util.http.DefaultHttpClient
 import org.readium.r2.streamer.PublicationOpener
 import org.readium.r2.streamer.parser.DefaultPublicationParser
+import kotlin.math.roundToInt
 
 class EpubReaderActivity : TrackedReaderActivity() {
     private var publication: Publication? = null
@@ -138,7 +163,7 @@ class EpubReaderActivity : TrackedReaderActivity() {
         scroll = settings.continuousScroll, publisherStyles = false,
         readingProgression = when (book?.direction) { "rtl" -> ReadingProgression.RTL; "ltr" -> ReadingProgression.LTR; else -> null },
         textColor = Color(android.graphics.Color.BLACK), backgroundColor = Color(android.graphics.Color.WHITE),
-        fontWeight = settings.contrast.toDouble().coerceIn(0.5, 2.5)
+        fontWeight = settings.fontWeight.coerceIn(100, 900) / 400.0
     )
 
     private fun decodeLocator(raw: String?) = raw?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
@@ -164,13 +189,50 @@ class EpubReaderActivity : TrackedReaderActivity() {
     }
 
     override fun showReaderMenu() {
-        val options = arrayOf("המשך קריאה", "חיפוש בספר", "תוכן עניינים", "סימנייה", "הגדרות תצוגה", "כיוון הספר", "רענון מלא", "יציאה לספרייה", "כפתורים ואזורי הקשה")
-        AlertDialog.Builder(this).setTitle(book?.title ?: "EPUB").setItems(options) { _, index -> when (index) {
-            1 -> searchDialog(); 2 -> contentsDialog(); 3 -> saveAnnotation(AnnotationType.BOOKMARK)
-            4 -> preferencesDialog(); 5 -> directionDialog(); 6 -> if (!eink.fullRefresh()) toast("בוצע רענון Android; רענון חומרת BOOX אינו זמין")
-            7 -> finish()
-            8 -> inputSettings()
-        } }.show()
+        showReaderSheet(book?.title ?: "EPUB", "${(progression * 100).roundToInt()}% מהספר",
+            footer = { dismiss -> ReaderLibraryFooter(dismiss) }) { dismiss ->
+            var tab by remember { mutableIntStateOf(0) }
+            TabRow(selectedTabIndex = tab) {
+                listOf("ניווט", "תצוגה", "עוד").forEachIndexed { index, label ->
+                    Tab(selected = tab == index, onClick = { tab = index }, text = { Text(label) })
+                }
+            }
+            when (tab) {
+                0 -> {
+                    ReaderAction("קפיצה למיקום בספר", Icons.Outlined.MyLocation, { dismiss(); positionDialog() })
+                    ReaderAction("תוכן עניינים", Icons.AutoMirrored.Outlined.FormatListBulleted, { dismiss(); contentsDialog() })
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ReaderQuickAction("חיפוש", Icons.Outlined.Search, { dismiss(); searchDialog() }, Modifier.weight(1f))
+                        ReaderQuickAction("סימנייה", Icons.Outlined.BookmarkBorder, { dismiss(); saveAnnotation(AnnotationType.BOOKMARK) }, Modifier.weight(1f))
+                    }
+                }
+                1 -> readerPreferencesActions(dismiss)
+                else -> {
+                    ReaderAction("כיוון הספר", Icons.Outlined.SwapHoriz, { dismiss(); directionDialog() })
+                    ReaderAction("כפתורים ואזורי הקשה", Icons.Outlined.Keyboard, { dismiss(); inputSettings() })
+                    ReaderAction("רענון המסך", Icons.Outlined.Refresh, { dismiss(); if (!eink.fullRefresh()) toast("בוצע רענון Android; רענון חומרת BOOX אינו זמין") })
+                }
+            }
+        }
+    }
+
+    private fun positionDialog() {
+        lifecycleScope.launch {
+            runCatching {
+                val positions = publication?.positions().orEmpty()
+                if (positions.isEmpty()) { toast("לא ניתן לקפוץ למיקום בספר הזה"); return@runCatching }
+                showReaderSlider("קפיצה למיקום בספר", (progression * 100).toFloat(), 0f..100f,
+                    format = { "${it.roundToInt()}%" }) { percent ->
+                    val target = percent / 100.0
+                    val position = positions.withIndex().minByOrNull { (index, locator) ->
+                        kotlin.math.abs((locator.locations.totalProgression
+                            ?: index.toDouble() / positions.lastIndex.coerceAtLeast(1)) - target)
+                    }?.value ?: return@showReaderSlider
+                    activity()
+                    navigator?.go(position, animated = false)
+                }
+            }.onFailure { showError(it) }
+        }
     }
 
     private fun directionDialog() {
@@ -183,24 +245,35 @@ class EpubReaderActivity : TrackedReaderActivity() {
         }.show()
     }
 
-    private fun preferencesDialog() {
-        val options = arrayOf("גופן", "גודל טקסט", "ריווח שורות", "שוליים", "יישור", "ניגודיות", "דפדוף / גלילה")
-        AlertDialog.Builder(this).setTitle("הגדרות תצוגה").setItems(options) { _, index ->
-            val s = repository.settings.value
-            fun save(next: ReaderSettings) { lifecycleScope.launch { repository.updateSettings(next) } }
-            when (index) {
-                0 -> {
-                    if (publication?.metadata?.layout == org.readium.r2.shared.publication.Layout.FIXED) toast("ב-EPUB עם עימוד קבוע הגופנים נשארים כפי שהם בקובץ המקור")
-                    else AlertDialog.Builder(this).setTitle("גופן הקריאה").setItems(FontCatalog.choices.map { it.label }.toTypedArray()) { _, i -> save(s.copy(fontFamily = FontCatalog.choices[i].id)) }.show()
-                }
-                1 -> askText("גודל טקסט (12 עד 60)") { value -> value.toFloatOrNull()?.takeIf { it.isFinite() }?.let { save(s.copy(fontSizeSp = it.coerceIn(12f, 60f))) } }
-                2 -> askText("ריווח שורות (1 עד 3)") { value -> value.toFloatOrNull()?.takeIf { it.isFinite() }?.let { save(s.copy(lineHeight = it.coerceIn(1f, 3f))) } }
-                3 -> askText("שוליים (0 עד 60)") { value -> value.toIntOrNull()?.let { save(s.copy(marginsDp = it.coerceIn(0, 60))) } }
-                4 -> AlertDialog.Builder(this).setItems(arrayOf("תחילת שורה", "לשני הצדדים", "מרכז")) { _, i -> save(s.copy(alignment = listOf("start", "justify", "center")[i])) }.show()
-                5 -> askText("משקל טקסט (0.5 עד 2.5)") { value -> value.toFloatOrNull()?.takeIf { it.isFinite() }?.let { save(s.copy(contrast = it.coerceIn(0.5f, 2.5f))) } }
-                6 -> save(s.copy(continuousScroll = !s.continuousScroll))
-            }
-        }.show()
+    @Composable
+    private fun ColumnScope.readerPreferencesActions(dismiss: () -> Unit) {
+        val s by repository.settings.collectAsStateWithLifecycle()
+        fun save(next: ReaderSettings) { lifecycleScope.launch { repository.updateSettings(next) } }
+        ReaderAction("גופן", Icons.Outlined.FontDownload, {
+            dismiss()
+            if (publication?.metadata?.layout == org.readium.r2.shared.publication.Layout.FIXED) toast("ב-EPUB עם עימוד קבוע הגופנים נשארים כפי שהם בקובץ המקור")
+            else AlertDialog.Builder(this@EpubReaderActivity).setTitle("גופן הקריאה").setItems(FontCatalog.choices.map { it.label }.toTypedArray()) { _, i -> save(s.copy(fontFamily = FontCatalog.choices[i].id)) }.show()
+        }, FontCatalog.resolve(s.fontFamily).label)
+        ReaderAction("גודל טקסט", Icons.Outlined.TextFields, {
+            dismiss(); showReaderSlider("גודל טקסט", s.fontSizeSp, 12f..60f, steps = 47) { save(s.copy(fontSizeSp = it)) }
+        }, s.fontSizeSp.roundToInt().toString())
+        ReaderAction("ריווח שורות", Icons.Outlined.FormatLineSpacing, {
+            dismiss(); showReaderSlider("ריווח שורות", s.lineHeight, 1f..3f, steps = 19,
+                format = { String.format(java.util.Locale.ROOT, "%.1f", it) }) { save(s.copy(lineHeight = it)) }
+        }, String.format(java.util.Locale.ROOT, "%.1f", s.lineHeight))
+        ReaderAction("שוליים", Icons.Outlined.SpaceBar, {
+            dismiss(); showReaderSlider("רוחב השוליים", s.marginsDp.toFloat(), 0f..60f, steps = 29) { save(s.copy(marginsDp = it.roundToInt())) }
+        }, s.marginsDp.toString())
+        ReaderAction("יישור הטקסט", Icons.Outlined.FormatAlignJustify, {
+            dismiss(); AlertDialog.Builder(this@EpubReaderActivity).setTitle("יישור הטקסט").setItems(arrayOf("תחילת שורה", "לשני הצדדים", "מרכז")) { _, i -> save(s.copy(alignment = listOf("start", "justify", "center")[i])) }.show()
+        })
+        ReaderAction("משקל הטקסט", Icons.Outlined.Contrast, {
+            dismiss(); showReaderSlider("משקל הטקסט", s.fontWeight.toFloat(), 300f..700f, steps = 7,
+                format = { FontCatalog.weightLabel(it.roundToInt()) }) { save(s.copy(fontWeight = it.roundToInt())) }
+        }, FontCatalog.weightLabel(s.fontWeight))
+        ReaderAction(if (s.continuousScroll) "מעבר לדפדוף" else "מעבר לגלילה", Icons.Outlined.SwapVert, {
+            dismiss(); save(s.copy(continuousScroll = !s.continuousScroll))
+        }, if (s.continuousScroll) "כעת: גלילה רציפה" else "כעת: דפדוף בעמודים")
     }
 
     private fun contentsDialog() {

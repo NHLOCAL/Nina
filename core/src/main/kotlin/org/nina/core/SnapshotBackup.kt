@@ -154,7 +154,8 @@ object SnapshotBackup {
         val settings = snapshot.settings
         checkBackup(settings.fontSizeSp.isFinite() && settings.fontSizeSp in 8f..96f && settings.lineHeight.isFinite() &&
             settings.lineHeight in .8f..4f && settings.marginsDp in 0..200 && settings.inactivityTimeoutMillis in 300_000..1_800_000 &&
-            settings.refreshEveryPages in 0..10_000 && settings.contrast.isFinite() && settings.contrast in .1f..5f, "Invalid reader settings")
+            settings.refreshEveryPages in 0..10_000 && settings.fontWeight in 100..900 &&
+            settings.contrast.isFinite() && settings.contrast in .1f..5f, "Invalid reader settings")
         text(settings.fontFamily, 128)
         checkBackup(settings.alignment in setOf("start", "end", "left", "right", "center", "justify"), "Invalid text alignment")
     }

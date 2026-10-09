@@ -145,6 +145,8 @@ private fun conflictPreview(operation: SyncOperation): String {
     var value by remember { mutableStateOf(settings) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("טיפוגרפיה ועימוד") }, text = { Column(Modifier.verticalScroll(rememberScrollState())) {
         Text("גודל גופן · ${value.fontSizeSp.toInt()}"); Slider(value.fontSizeSp, { value = value.copy(fontSizeSp = it) }, valueRange = 16f..40f, steps = 11)
+        Text("משקל הטקסט · ${FontCatalog.weightLabel(value.fontWeight)}")
+        Slider(value.fontWeight.toFloat(), { value = value.copy(fontWeight = it.toInt()) }, valueRange = 300f..700f, steps = 7)
         Text("ריווח שורות · ${"%.1f".format(value.lineHeight)}"); Slider(value.lineHeight, { value = value.copy(lineHeight = it) }, valueRange = 1.2f..2.4f, steps = 11)
         Text("שוליים · ${value.marginsDp} dp"); Slider(value.marginsDp.toFloat(), { value = value.copy(marginsDp = it.toInt()) }, valueRange = 8f..48f, steps = 9)
         Text("גופן קריאה", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
@@ -159,7 +161,7 @@ private fun conflictPreview(operation: SyncOperation): String {
                 }
             }
         }
-        Text("שָׁלוֹם, נינה. עברית לצד Nina 2026", fontFamily = FontCatalog.composeFamily(value.fontFamily), fontSize = value.fontSizeSp.sp,
+        Text("שָׁלוֹם, נינה. עברית לצד Nina 2026", fontFamily = FontCatalog.composeFamily(value.fontFamily), fontSize = value.fontSizeSp.sp, fontWeight = FontWeight(value.fontWeight.coerceIn(100, 900)),
             lineHeight = (value.fontSizeSp * value.lineHeight).sp, modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(16.dp))
         Row { FilterChip(value.alignment == "start", { value = value.copy(alignment = "start") }, label = { Text("לפי הכיוון") }); Spacer(Modifier.width(8.dp)); FilterChip(value.alignment == "justify", { value = value.copy(alignment = "justify") }, label = { Text("יישור מלא") }) }
         Row(verticalAlignment = Alignment.CenterVertically) { Switch(value.continuousScroll, { value = value.copy(continuousScroll = it) }); Spacer(Modifier.width(8.dp)); Text("גלילה רציפה") }

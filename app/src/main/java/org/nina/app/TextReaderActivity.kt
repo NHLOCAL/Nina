@@ -8,7 +8,30 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.MotionEvent
 import android.webkit.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.FontDownload
+import androidx.compose.material.icons.outlined.FormatAlignJustify
+import androidx.compose.material.icons.outlined.FormatLineSpacing
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SpaceBar
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.nio.charset.CharacterCodingException
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.Json
@@ -16,8 +39,11 @@ import org.json.JSONObject
 import org.nina.app.documents.Documents
 import org.nina.app.documents.DocumentContent
 import org.nina.app.reader.TrackedReaderActivity
+import org.nina.app.reader.ReaderAction
+import org.nina.app.reader.ReaderQuickAction
 import org.nina.app.fonts.FontCatalog
 import org.nina.core.*
+import kotlin.math.roundToInt
 
 class TextReaderActivity : TrackedReaderActivity() {
     private lateinit var web: WebView
@@ -96,7 +122,7 @@ class TextReaderActivity : TrackedReaderActivity() {
         val direction = when (book?.direction) { "ltr" -> "ltr"; "rtl" -> "rtl"; else -> "auto" }
         val family = FontCatalog.cssFamilyStack(settings.fontFamily)
         val align = when (settings.alignment) { "justify" -> "justify"; "center" -> "center"; else -> "start" }
-        val html = """<!doctype html><html lang="he" dir="$direction"><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; font-src 'self'"><style>${FontCatalog.webFontCss()}html{background:#fff;color:#111}body{margin:0;padding:${settings.marginsDp}px;font-family:$family;font-weight:400;font-size:${settings.fontSizeSp}px;line-height:${settings.lineHeight};text-align:$align}p{margin:0 0 1em}h1,h2,h3{line-height:1.3}#marks{pointer-events:none;position:absolute;inset:0}#marks div{position:absolute;background:rgba(70,70,70,.18);border-bottom:1px solid #555}::selection{background:#bbb;color:#111}</style></head><body><main id="text">${parsed.html}</main><div id="marks" aria-hidden="true"></div></body></html>"""
+        val html = """<!doctype html><html lang="he" dir="$direction"><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; font-src 'self'"><style>${FontCatalog.webFontCss()}html{background:#fff;color:#111}body{margin:0;padding:${settings.marginsDp}px;font-family:$family;font-weight:${settings.fontWeight.coerceIn(100, 900)};font-size:${settings.fontSizeSp}px;line-height:${settings.lineHeight};text-align:$align}p{margin:0 0 1em}h1,h2,h3{line-height:1.3}#marks{pointer-events:none;position:absolute;inset:0}#marks div{position:absolute;background:rgba(70,70,70,.18);border-bottom:1px solid #555}::selection{background:#bbb;color:#111}</style></head><body><main id="text">${parsed.html}</main><div id="marks" aria-hidden="true"></div></body></html>"""
         pageLoaded = false
         fontGeneration++
         web.loadDataWithBaseURL("https://nina.invalid/", html, "text/html", "UTF-8", null)
@@ -143,32 +169,93 @@ class TextReaderActivity : TrackedReaderActivity() {
     override fun returnFromNavigation(): Boolean = history.removeLastOrNull()?.let { goTo(it, false); true } ?: false
 
     override fun showReaderMenu() {
-        val options = arrayOf("המשך קריאה", "חיפוש בספר", "תוכן עניינים", "סימנייה", "הגדרות תצוגה", "בחירת קידוד TXT", "רענון מלא", "כפתורים ואזורי הקשה", "יציאה לספרייה")
-        AlertDialog.Builder(this).setTitle(book?.title ?: "קריאה").setItems(options) { _, index -> when (index) {
-            1 -> askText("חיפוש ללא ניקוד וטעמים") { query -> val matches = HebrewNormalizer.findAll(domText, query).take(200)
-                if (matches.isEmpty()) toast("לא נמצאו תוצאות") else AlertDialog.Builder(this).setTitle("${matches.size} תוצאות").setItems(matches.map { match -> domText.substring((match.start - 24).coerceAtLeast(0), (match.endExclusive + 48).coerceAtMost(domText.length)).replace('\n', ' ') }.toTypedArray()) { _, selected -> val match = matches[selected]; goTo(JSONObject().put("start", match.start).put("end", match.endExclusive).toString()) }.show()
+        showReaderSheet(book?.title ?: "קריאה", "${(progression * 100).roundToInt()}% מהספר",
+            footer = { dismiss -> ReaderLibraryFooter(dismiss) }) { dismiss ->
+            var tab by remember { mutableIntStateOf(0) }
+            TabRow(selectedTabIndex = tab) {
+                listOf("ניווט", "תצוגה", "עוד").forEachIndexed { index, label ->
+                    Tab(selected = tab == index, onClick = { tab = index }, text = { Text(label) })
+                }
             }
-            2 -> { val headings = document?.headings.orEmpty(); if (headings.isEmpty()) toast("אין כותרות בקובץ") else AlertDialog.Builder(this).setTitle("תוכן עניינים").setItems(headings.toTypedArray()) { _, selected -> val start = domText.indexOf(headings[selected]); if (start >= 0) goTo(JSONObject().put("start", start).put("end", start + headings[selected].length).toString()) }.show() }
-            3 -> saveAnnotation(AnnotationType.BOOKMARK)
-            4 -> preferencesDialog()
-            5 -> if (book?.format == BookFormat.TXT) encodingDialog() else toast("בחירת קידוד זמינה בקובצי TXT")
-            6 -> if (!eink.fullRefresh()) toast("רענון Android בוצע. רענון חומרת BOOX אינו זמין")
-            7 -> inputSettings()
-            8 -> finish()
-        } }.show()
+            when (tab) {
+                0 -> {
+                    ReaderAction("קפיצה למיקום בספר", Icons.Outlined.MyLocation, { dismiss(); positionDialog() })
+                    ReaderAction("תוכן עניינים", Icons.AutoMirrored.Outlined.FormatListBulleted, { dismiss(); contentsDialog() })
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ReaderQuickAction("חיפוש", Icons.Outlined.Search, { dismiss(); searchDialog() }, Modifier.weight(1f))
+                        ReaderQuickAction("סימנייה", Icons.Outlined.BookmarkBorder, { dismiss(); saveAnnotation(AnnotationType.BOOKMARK) }, Modifier.weight(1f))
+                    }
+                }
+                1 -> readerPreferencesActions(dismiss)
+                else -> {
+                    ReaderAction("כפתורים ואזורי הקשה", Icons.Outlined.Keyboard, { dismiss(); inputSettings() })
+                    if (book?.format == BookFormat.TXT) ReaderAction("קידוד הטקסט", Icons.Outlined.Code, { dismiss(); encodingDialog() }, encoding)
+                    ReaderAction("רענון המסך", Icons.Outlined.Refresh, { dismiss(); if (!eink.fullRefresh()) toast("רענון Android בוצע. רענון חומרת BOOX אינו זמין") })
+                }
+            }
+        }
     }
 
-    private fun preferencesDialog() {
-        AlertDialog.Builder(this).setTitle("תצוגת הקריאה").setItems(arrayOf("גודל גופן", "ריווח שורות", "שוליים", "גופן", "יישור", "כיוון טקסט")) { _, index ->
-            when (index) {
-                0 -> askText("גודל גופן (16 עד 40)") { update { s -> s.copy(fontSizeSp = it.toFloatOrNull()?.coerceIn(16f, 40f) ?: s.fontSizeSp) } }
-                1 -> askText("ריווח שורות (1.2 עד 2.4)") { update { s -> s.copy(lineHeight = it.toFloatOrNull()?.coerceIn(1.2f, 2.4f) ?: s.lineHeight) } }
-                2 -> askText("שוליים (8 עד 48)") { update { s -> s.copy(marginsDp = it.toIntOrNull()?.coerceIn(8, 48) ?: s.marginsDp) } }
-                3 -> AlertDialog.Builder(this).setTitle("גופן הקריאה").setItems(FontCatalog.choices.map { it.label }.toTypedArray()) { _, i -> update { it.copy(fontFamily = FontCatalog.choices[i].id) } }.show()
-                4 -> AlertDialog.Builder(this).setItems(arrayOf("לפי הכיוון", "יישור מלא", "מרכז")) { _, i -> update { it.copy(alignment = listOf("start", "justify", "center")[i]) } }.show()
-                5 -> AlertDialog.Builder(this).setItems(arrayOf("לפי התוכן", "עברית RTL", "אנגלית LTR")) { _, i -> lifecycleScope.launch { book?.let { old -> book = old.copy(direction = listOf("auto", "rtl", "ltr")[i]); repository.updateBook(book!!); initialLocator = currentLocator; displayDocument() } } }.show()
-            }
+    private fun positionDialog() {
+        if (!pageLoaded || domText.isEmpty()) { toast("הטקסט עדיין נטען"); return }
+        showReaderSlider("קפיצה למיקום בספר", (progression * 100).toFloat(), 0f..100f,
+            format = { "${it.roundToInt()}%" }) { percent ->
+            val start = (percent / 100f * domText.lastIndex).roundToInt().coerceIn(0, domText.lastIndex)
+            goTo(JSONObject().put("start", start).put("end", start + 1).toString())
+        }
+    }
+
+    private fun searchDialog() {
+        askText("חיפוש ללא ניקוד וטעמים") { query ->
+            val matches = HebrewNormalizer.findAll(domText, query).take(200)
+            if (matches.isEmpty()) toast("לא נמצאו תוצאות") else AlertDialog.Builder(this)
+                .setTitle("${matches.size} תוצאות")
+                .setItems(matches.map { match ->
+                    domText.substring((match.start - 24).coerceAtLeast(0), (match.endExclusive + 48).coerceAtMost(domText.length)).replace('\n', ' ')
+                }.toTypedArray()) { _, selected ->
+                    val match = matches[selected]
+                    goTo(JSONObject().put("start", match.start).put("end", match.endExclusive).toString())
+                }.show()
+        }
+    }
+
+    private fun contentsDialog() {
+        val headings = document?.headings.orEmpty()
+        if (headings.isEmpty()) { toast("אין כותרות בקובץ"); return }
+        AlertDialog.Builder(this).setTitle("תוכן עניינים").setItems(headings.toTypedArray()) { _, selected ->
+            val start = domText.indexOf(headings[selected])
+            if (start >= 0) goTo(JSONObject().put("start", start).put("end", start + headings[selected].length).toString())
         }.show()
+    }
+
+    @Composable
+    private fun ColumnScope.readerPreferencesActions(dismiss: () -> Unit) {
+        val s by repository.settings.collectAsStateWithLifecycle()
+        ReaderAction("גודל טקסט", Icons.Outlined.TextFields, {
+            dismiss(); showReaderSlider("גודל טקסט", s.fontSizeSp, 16f..40f, steps = 23) { value -> update { it.copy(fontSizeSp = value) } }
+        }, s.fontSizeSp.roundToInt().toString())
+        ReaderAction("משקל הטקסט", Icons.Outlined.Contrast, {
+            dismiss(); showReaderSlider("משקל הטקסט", s.fontWeight.toFloat(), 300f..700f, steps = 7,
+                format = { FontCatalog.weightLabel(it.roundToInt()) }) { value -> update { it.copy(fontWeight = value.roundToInt()) } }
+        }, FontCatalog.weightLabel(s.fontWeight))
+        ReaderAction("ריווח שורות", Icons.Outlined.FormatLineSpacing, {
+            dismiss(); showReaderSlider("ריווח שורות", s.lineHeight, 1.2f..2.4f, steps = 11,
+                format = { String.format(java.util.Locale.ROOT, "%.1f", it) }) { value -> update { it.copy(lineHeight = value) } }
+        }, String.format(java.util.Locale.ROOT, "%.1f", s.lineHeight))
+        ReaderAction("שוליים", Icons.Outlined.SpaceBar, {
+            dismiss(); showReaderSlider("רוחב השוליים", s.marginsDp.toFloat(), 8f..48f, steps = 19) { value -> update { it.copy(marginsDp = value.roundToInt()) } }
+        }, s.marginsDp.toString())
+        ReaderAction("גופן", Icons.Outlined.FontDownload, {
+            dismiss(); AlertDialog.Builder(this@TextReaderActivity).setTitle("גופן הקריאה").setItems(FontCatalog.choices.map { it.label }.toTypedArray()) { _, i -> update { it.copy(fontFamily = FontCatalog.choices[i].id) } }.show()
+        }, FontCatalog.resolve(s.fontFamily).label)
+        ReaderAction("יישור הטקסט", Icons.Outlined.FormatAlignJustify, {
+            dismiss(); AlertDialog.Builder(this@TextReaderActivity).setTitle("יישור הטקסט").setItems(arrayOf("לפי הכיוון", "יישור מלא", "מרכז")) { _, i -> update { it.copy(alignment = listOf("start", "justify", "center")[i]) } }.show()
+        })
+        ReaderAction("כיוון הטקסט", Icons.Outlined.SwapHoriz, {
+            dismiss(); AlertDialog.Builder(this@TextReaderActivity).setTitle("כיוון הטקסט").setItems(arrayOf("לפי התוכן", "עברית RTL", "אנגלית LTR")) { _, i -> lifecycleScope.launch {
+                book?.let { old -> book = old.copy(direction = listOf("auto", "rtl", "ltr")[i]); repository.updateBook(book!!); initialLocator = currentLocator; displayDocument() }
+            } }.show()
+        })
     }
     private fun update(transform: (ReaderSettings) -> ReaderSettings) { lifecycleScope.launch {
         val next = transform(repository.snapshot().settings)

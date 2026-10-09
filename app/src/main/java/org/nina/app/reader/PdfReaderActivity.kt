@@ -7,6 +7,27 @@ import android.graphics.RectF
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
+import kotlin.math.roundToInt
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -89,7 +110,6 @@ class PdfReaderActivity : TrackedReaderActivity() {
                 pendingHit = null
                 pageView.invalidate()
                 saveViewPosition()
-                if (image.text.isBlank()) toast("בעמוד זה אין שכבת טקסט; חיפוש ובחירת טקסט אינם זמינים כאן")
                 if (image.truncated) toast("עמוד גדול במיוחד: בחירת טקסט מוגבלת ל-100,000 תווים הראשונים")
             } catch (error: kotlinx.coroutines.CancellationException) { throw error }
             catch (error: Throwable) { showError(error) }
@@ -112,40 +132,101 @@ class PdfReaderActivity : TrackedReaderActivity() {
 
     override fun showReaderMenu() {
         if (!::pageView.isInitialized) return
-        val options = arrayOf("המשך קריאה", "חיפוש במסמך", "מעבר לעמוד", "סימנייה", "התאמה לעמוד", "התאמה לרוחב", "סיבוב 90 מעלות", "חיתוך שוליים", "חיתוך שוליים אוטומטי: ${if (autoCrop) "פעיל" else "כבוי"}", "ניגודיות", "רענון מלא", "יציאה לספרייה", "כפתורים ואזורי הקשה")
-        AlertDialog.Builder(this).setTitle("${book?.title ?: "PDF"} | ${page + 1}/${engine.pageCount}").setItems(options) { _, index -> when (index) {
-            1 -> searchDialog()
-            2 -> askText("מספר עמוד (1 עד ${engine.pageCount})") { value -> value.toIntOrNull()?.takeIf { it in 1..engine.pageCount }?.let {
-                history.addLast(viewPosition()); page = it - 1; pageView.panX = 0f; pageView.panY = 0f; renderCurrentPage()
-            } }
-            3 -> saveAnnotation(AnnotationType.BOOKMARK)
-            4 -> { pageView.zoom = 1f; pageView.panX = 0f; pageView.panY = 0f; renderCurrentPage() }
-            5 -> { val image = pageView.image ?: return@setItems
-                val crop = pageView.crop
-                val aspect = if (pageView.rotation % 180 == 0) image.bitmap.height * crop.height() / (image.bitmap.width * crop.width())
-                    else image.bitmap.width * crop.width() / (image.bitmap.height * crop.height())
-                pageView.zoom = maxOf(1f, pageView.width * aspect / pageView.height).coerceAtMost(4f)
-                pageView.panX = 0f; pageView.panY = 0f; renderCurrentPage()
+        showReaderSheet(book?.title ?: "PDF", footer = { dismiss -> ReaderLibraryFooter(dismiss) }) { dismiss ->
+            var tab by remember { mutableIntStateOf(0) }
+            TabRow(selectedTabIndex = tab) {
+                listOf("ניווט", "תצוגה", "עוד").forEachIndexed { index, label -> Tab(selected = tab == index, onClick = { tab = index }, text = { Text(label) }) }
             }
-            6 -> { pageView.rotation = (pageView.rotation + 90) % 360; renderCurrentPage() }
-            7 -> cropDialog()
-            8 -> { autoCrop = !autoCrop; if (!autoCrop) pageView.crop = RectF(0f, 0f, 1f, 1f); renderCurrentPage() }
-            9 -> askText("ניגודיות (0.5 עד 2.5)") { value -> value.toFloatOrNull()?.takeIf { it.isFinite() }?.let {
-                pageView.contrast = it.coerceIn(0.5f, 2.5f); pageView.invalidate(); saveViewPosition()
-            } }
-            10 -> if (!eink.fullRefresh()) toast("בוצע רענון Android; רענון חומרת BOOX אינו זמין")
-            11 -> finish()
-            12 -> inputSettings()
-        } }.show()
+            when (tab) {
+                0 -> {
+                    var target by remember { mutableStateOf((page + 1).toString()) }
+                    val number = target.toIntOrNull()
+                    val valid = number != null && number in 1..engine.pageCount
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedTextField(target, { target = it }, Modifier.weight(1f).semantics { contentDescription = "מעבר לעמוד" },
+                            prefix = { Text("עמוד", style = MaterialTheme.typography.labelLarge) },
+                            singleLine = true, isError = !valid, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
+                            keyboardActions = KeyboardActions(onGo = { if (valid) { dismiss(); goToPage(number!! - 1) } }),
+                            suffix = { Text("/ ${engine.pageCount}", style = MaterialTheme.typography.labelSmall) })
+                        Button(enabled = valid, onClick = { dismiss(); goToPage(number!! - 1) }) { Text("מעבר") }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        ReaderQuickAction("חיפוש", Icons.Outlined.Search, { dismiss(); searchDialog() }, Modifier.weight(1f))
+                        ReaderQuickAction("סימנייה", Icons.Outlined.BookmarkAdd, { dismiss(); saveAnnotation(AnnotationType.BOOKMARK) }, Modifier.weight(1f))
+                    }
+                }
+                1 -> {
+                    ReaderAction("חיתוך שוליים", Icons.Outlined.Crop, { dismiss(); cropDialog() }, if (autoCrop) "חיתוך אוטומטי פעיל" else "תצוגה מקדימה והתאמה לכל צד")
+                    ReaderAction("התאמה לעמוד", Icons.Outlined.FitScreen, { dismiss(); pageView.zoom = 1f; pageView.panX = 0f; pageView.panY = 0f; renderCurrentPage() })
+                    ReaderAction("התאמה לרוחב", Icons.Outlined.WidthFull, { dismiss(); fitWidth() })
+                    ReaderAction("סיבוב 90 מעלות", Icons.Outlined.Rotate90DegreesCcw, { dismiss(); pageView.rotation = (pageView.rotation + 90) % 360; renderCurrentPage() })
+                    ReaderAction("ניגודיות", Icons.Outlined.Contrast, { dismiss(); showReaderSlider("ניגודיות", pageView.contrast, 0.5f..2.5f,
+                        format = { "${(it * 100).roundToInt()}%" }) { pageView.contrast = it; pageView.invalidate(); saveViewPosition() } })
+                }
+                else -> {
+                    ReaderAction("כפתורים ואזורי הקשה", Icons.Outlined.TouchApp, { dismiss(); inputSettings() })
+                    ReaderAction("רענון מלא", Icons.Outlined.Refresh, { dismiss(); if (!eink.fullRefresh()) toast("בוצע רענון Android; רענון חומרת BOOX אינו זמין") })
+                }
+            }
+        }
+    }
+
+    private fun goToPage(target: Int) {
+        if (target !in 0 until engine.pageCount || target == page) return
+        activity(); history.addLast(viewPosition()); page = target
+        pageView.panX = 0f; pageView.panY = 0f; renderCurrentPage()
+    }
+
+    private fun fitWidth() {
+        val image = pageView.image ?: return
+        val crop = pageView.crop
+        val aspect = if (pageView.rotation % 180 == 0) image.bitmap.height * crop.height() / (image.bitmap.width * crop.width())
+            else image.bitmap.width * crop.width() / (image.bitmap.height * crop.height())
+        pageView.zoom = maxOf(1f, pageView.width * aspect / pageView.height.coerceAtLeast(1)).coerceAtMost(4f)
+        pageView.panX = 0f; pageView.panY = 0f; renderCurrentPage()
     }
 
     private fun cropDialog() {
-        askText("חיתוך באחוזים: שמאל, עליון, ימין, תחתון (למשל 5,5,5,5)") { value ->
-            val parts = value.split(',', ' ', ';').filter { it.isNotBlank() }.mapNotNull { it.toFloatOrNull() }
-            if (parts.size != 4 || parts.any { it !in 0f..45f }) { toast("יש להזין ארבעה ערכים בין 0 ל-45"); return@askText }
-            autoCrop = false
-            pageView.crop = RectF(parts[0] / 100, parts[1] / 100, 1 - parts[2] / 100, 1 - parts[3] / 100)
-            renderCurrentPage()
+        val image = pageView.image?.bitmap?.asImageBitmap()
+        var crop by mutableStateOf(RectF(pageView.crop))
+        showReaderSheet("חיתוך שוליים", "התאימו את המסגרת, ואז החילו על הספר", footer = { dismiss ->
+            Button(onClick = { dismiss(); autoCrop = false; pageView.crop = crop; renderCurrentPage() },
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { Text("החלת החיתוך") }
+        }) { dismiss ->
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (image != null) Canvas(Modifier.fillMaxWidth().height(140.dp).semantics { contentDescription = "תצוגה מקדימה של חיתוך השוליים" }) {
+                    val scale = minOf(size.width / image.width, size.height / image.height)
+                    val width = image.width * scale; val height = image.height * scale
+                    val x = (size.width - width) / 2; val y = (size.height - height) / 2
+                    drawImage(image, dstOffset = androidx.compose.ui.unit.IntOffset(x.roundToInt(), y.roundToInt()),
+                        dstSize = androidx.compose.ui.unit.IntSize(width.roundToInt(), height.roundToInt()))
+                    val shade = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.3f)
+                    drawRect(shade, Offset(x, y), Size(width, height * crop.top))
+                    drawRect(shade, Offset(x, y + height * crop.bottom), Size(width, height * (1 - crop.bottom)))
+                    drawRect(shade, Offset(x, y + height * crop.top), Size(width * crop.left, height * crop.height()))
+                    drawRect(shade, Offset(x + width * crop.right, y + height * crop.top), Size(width * (1 - crop.right), height * crop.height()))
+                    drawRect(androidx.compose.ui.graphics.Color.Black, Offset(x + width * crop.left, y + height * crop.top),
+                        Size(width * crop.width(), height * crop.height()), style = Stroke(2.dp.toPx()))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { crop = RectF(0f, 0f, 1f, 1f) }, Modifier.weight(1f)) { Text("איפוס") }
+                    OutlinedButton(onClick = { crop = RectF(0.05f, 0.05f, 0.95f, 0.95f) }, Modifier.weight(1f)) { Text("5%") }
+                    OutlinedButton(onClick = { dismiss(); autoCrop = true; renderCurrentPage() }, Modifier.weight(1f)) { Text("אוטומטי") }
+                }
+                listOf("שמאל", "למעלה", "ימין", "למטה").forEachIndexed { index, label ->
+                    val amount = when (index) { 0 -> crop.left; 1 -> crop.top; 2 -> 1 - crop.right; else -> 1 - crop.bottom }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("$label\n${(amount * 100).roundToInt()}%", Modifier.widthIn(min = 56.dp), style = MaterialTheme.typography.labelLarge)
+                        Slider(amount, { value -> crop = RectF(crop).apply { when (index) { 0 -> left = value; 1 -> top = value; 2 -> right = 1 - value; else -> bottom = 1 - value } } },
+                            valueRange = 0f..0.4f, modifier = Modifier.weight(1f).semantics {
+                                contentDescription = "חיתוך $label"
+                                stateDescription = "${(amount * 100).roundToInt()}%"
+                            })
+                    }
+                }
+            }
         }
     }
 
@@ -156,7 +237,7 @@ class PdfReaderActivity : TrackedReaderActivity() {
             if (selection.quote.isBlank()) { toast("אין טקסט בנקודת הבחירה"); return@runCatching }
             val locator = viewPosition(selection.rectangles)
             AlertDialog.Builder(this@PdfReaderActivity).setTitle("טקסט שנבחר")
-                .setMessage("${selection.quote.take(2000)}\n\nסדר התווים תלוי במיפוי הטקסט של ה-PDF. אם הסדר שגוי, לא ניתן לתקנו באופן ודאי במנוע זה")
+                .setMessage(selection.quote.take(2000))
                 .setPositiveButton("העתקה") { _, _ -> copyText(selection.quote); pageView.clearSelection() }
                 .setNeutralButton("הדגשה / הערה") { _, _ -> AlertDialog.Builder(this@PdfReaderActivity)
                     .setItems(arrayOf("הדגשה", "הערה", "שיתוף הטקסט", "פתיחה באפליקציה")) { _, option -> when (option) {
@@ -181,7 +262,7 @@ class PdfReaderActivity : TrackedReaderActivity() {
         AlertDialog.Builder(this).setTitle("חיפוש PDF").setView(layout).setPositiveButton("חיפוש") { _, _ ->
             val query = field.text.toString().trim(); if (query.isBlank()) return@setPositiveButton
             searchJob?.cancel()
-            val busy = AlertDialog.Builder(this).setTitle("חיפוש במסמך").setMessage("סורק עמודים, עד 500 תוצאות ועד 100,000 תווים לעמוד. עמודים ללא שכבת טקסט אינם ניתנים לחיפוש")
+            val busy = AlertDialog.Builder(this).setTitle("חיפוש במסמך").setMessage("מחפש בכל עמודי המסמך. אפשר לבטל ולהמשיך לקרוא")
                 .setNegativeButton("ביטול") { _, _ -> searchJob?.cancel() }.create()
             busy.setOnCancelListener { searchJob?.cancel() }; busy.show()
             searchJob = lifecycleScope.launch {

@@ -89,8 +89,10 @@ data class ReaderSettings(
     val turnRightAdvances: Boolean = false,
     val syncAnnotations: Boolean = false,
     val fontFamily: String = "serif",
+    val fontWeight: Int = 400,
     val alignment: String = "start",
     val continuousScroll: Boolean = false,
+    // PDF image contrast is independent of text font weight.
     val contrast: Float = 1f,
 )
 

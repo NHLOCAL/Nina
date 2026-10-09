@@ -69,4 +69,21 @@ class SnapshotBackupTest {
         assertThrows(BackupException::class.java) { SnapshotBackup.write(snapshot.copy(books = listOf(book, book)), ByteArrayOutputStream()) }
         assertThrows(BackupException::class.java) { SnapshotBackup.write(snapshot.copy(positions = listOf(ReadingPosition(book.id, "A", progression = Double.NaN))), ByteArrayOutputStream()) }
     }
+
+    @Test fun `backup rejects text weights outside the font range`() {
+        for (weight in listOf(0, 99, 901, Int.MAX_VALUE)) {
+            assertThrows(BackupException::class.java) {
+                SnapshotBackup.write(snapshot.copy(settings = ReaderSettings(fontWeight = weight)), ByteArrayOutputStream())
+            }
+        }
+    }
+
+    @Test fun `backup preserves integer text weights independently of PDF contrast`() {
+        for (weight in listOf(100, 301, 400, 700, 900)) {
+            val original = snapshot.copy(settings = ReaderSettings(fontWeight = weight, contrast = 2f))
+            val output = ByteArrayOutputStream()
+            SnapshotBackup.write(original, output)
+            assertEquals(original, SnapshotBackup.read(ByteArrayInputStream(output.toByteArray())))
+        }
+    }
 }

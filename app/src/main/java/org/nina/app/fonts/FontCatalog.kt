@@ -41,7 +41,7 @@ object FontCatalog {
         "david libre" to "david-libre", "frank ruhl libre" to "frank-ruhl-libre",
         "noto serif hebrew" to "noto-serif-hebrew", "noto sans hebrew" to "noto-sans-hebrew")
     private val composeFamilies: Map<String, FontFamily> = choices.associate { face ->
-        val weights = if (face.fontWeightRange.first == face.fontWeightRange.last) listOf(400) else listOf(400, 500, 600, 700)
+        val weights = if (face.fontWeightRange.first == face.fontWeightRange.last) listOf(400) else listOf(300, 400, 500, 600, 700)
         face.id to FontFamily(weights.map { weight ->
             if (face.fontWeightRange.first == face.fontWeightRange.last) Font(face.resourceId, weight = FontWeight(weight))
             else Font(face.resourceId, weight = FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
@@ -55,6 +55,13 @@ object FontCatalog {
     }
 
     fun composeFamily(id: String): FontFamily = if (id == "monospace") FontFamily.Monospace else composeFamilies.getValue(resolve(id).id)
+
+    fun weightLabel(weight: Int): String = when {
+        weight < 400 -> "קל"
+        weight == 400 -> "רגיל"
+        weight < 600 -> "בינוני"
+        else -> "מודגש"
+    }
 
     fun androidTypeface(context: Context, id: String, weight: Int = 400): Typeface {
         if (id == "monospace") return Typeface.MONOSPACE

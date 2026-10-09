@@ -8,6 +8,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.core.content.res.ResourcesCompat
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
@@ -24,6 +26,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.Rule
 import org.junit.runner.RunWith
 import org.nina.app.NinaApplication
 import org.nina.app.TextReaderActivity
@@ -35,6 +38,7 @@ import org.readium.r2.navigator.epub.EpubNavigatorFragment
 
 @RunWith(AndroidJUnit4::class)
 class ReaderFontsTest {
+    @get:Rule val compose = createEmptyComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val repository get() = (context.applicationContext as NinaApplication).repository
@@ -55,7 +59,7 @@ class ReaderFontsTest {
     }
 
     private fun updateFont(id: String) = runBlocking {
-        repository.updateSettings(repository.settings.value.copy(fontFamily = id, contrast = 1f))
+        repository.updateSettings(repository.settings.value.copy(fontFamily = id))
         withTimeout(5000) { repository.settings.first { it.fontFamily == id } }
     }
 
@@ -79,11 +83,11 @@ class ReaderFontsTest {
         """.trimIndent()
     }
 
-    private fun fullyLoaded(result: JSONObject, family: String): Boolean {
+    private fun fullyLoaded(result: JSONObject, family: String, weight: Int = 400): Boolean {
         if (result.optString("error").isNotBlank()) fail(result.optString("error"))
         val faces = result.optJSONArray("faces") ?: return false
         return faces.length() == 6 && (0 until faces.length()).all { faces.getJSONObject(it).optBoolean("loaded") }
-            && result.optString("family").contains(family) && result.optString("weight") == "400"
+            && result.optString("family").contains(family) && result.optString("weight") == weight.toString()
     }
 
     @Test fun sixDistinctFontsLoadFromBundledBytesWithHebrewAndLegacyAliases() {
@@ -109,6 +113,10 @@ class ReaderFontsTest {
 
     @Test fun epubLoadsAllSixRealWebFontsAndRestoresTheChosenFace() {
         val previous = repository.settings.value
+        runBlocking {
+            repository.updateSettings(previous.copy(contrast = 2f, fontWeight = 400))
+            withTimeout(5_000) { repository.settings.first { it.contrast == 2f && it.fontWeight == 400 } }
+        }
         updateFont("heebo")
         val file = File(context.cacheDir, "font-hebrew.epub")
         instrumentation.context.assets.open("hebrew.epub").use { input -> file.outputStream().use { input.copyTo(it) } }
@@ -116,19 +124,35 @@ class ReaderFontsTest {
         runBlocking { repository.addImported(book, FileSource(bookId = book.id, uri = Uri.fromFile(file).toString())) }
         val scenario = ActivityScenario.launch<EpubReaderActivity>(Intent(context, EpubReaderActivity::class.java).putExtra("bookId", book.id))
         val result = AtomicReference(JSONObject())
-        fun checkFont(id: String) { try { awaitCondition {
+        fun checkFont(id: String, weight: Int = 400) { try { awaitCondition {
             scenario.onActivity { activity ->
                 val nav = activity.supportFragmentManager.findFragmentByTag("epub") as? EpubNavigatorFragment
                 nav?.view?.let { root -> children(root).filterIsInstance<WebView>().forEach { web ->
                     web.evaluateJavascript(probeScript()) { raw -> val probe = decode(raw); if (probe.optString("text").contains("Nina 123")) result.set(probe) }
                 } }
             }
-            fullyLoaded(result.get(), FontCatalog.resolve(id).cssFamily)
+            fullyLoaded(result.get(), FontCatalog.resolve(id).cssFamily, weight)
         } } catch (failure: AssertionError) { android.util.Log.e("NinaFontProbe", "expectedFont=$id storedFont=${repository.settings.value.fontFamily} webProbe=${result.get()}"); throw failure } }
         try {
             checkFont("heebo")
             assertTrue(result.get().optString("text").contains("שָׁלוֹם"))
             updateFont("frank-ruhl-libre")
+            checkFont("frank-ruhl-libre")
+            FontCatalog.choices.forEach { font ->
+                updateFont(font.id)
+                checkFont(font.id)
+                assertEquals(2f, runBlocking { repository.snapshot().settings.contrast }, 0f)
+            }
+            runBlocking {
+                repository.updateSettings(repository.settings.value.copy(fontWeight = 700))
+                withTimeout(5_000) { repository.settings.first { it.fontWeight == 700 } }
+            }
+            updateFont("heebo"); checkFont("heebo", 700)
+            updateFont("frank-ruhl-libre"); checkFont("frank-ruhl-libre", 700)
+            runBlocking {
+                repository.updateSettings(repository.settings.value.copy(fontWeight = 400))
+                withTimeout(5_000) { repository.settings.first { it.fontWeight == 400 } }
+            }
             checkFont("frank-ruhl-libre")
             scenario.recreate(); result.set(JSONObject())
             checkFont("frank-ruhl-libre")
@@ -174,8 +198,9 @@ class ReaderFontsTest {
                 instrumentation.uiAutomation.executeShellCommand("screencap -p /sdcard/Download/nina-font-probe.png").use { descriptor -> java.io.FileInputStream(descriptor.fileDescriptor).use { it.readBytes() } }
                 throw failure
             }
-            onView(withText("הגדרות תצוגה")).perform(click())
-            onView(withText("גופן")).perform(click())
+            compose.waitUntil(5_000) { compose.onAllNodesWithText("תצוגה").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("תצוגה").performClick()
+            compose.onNodeWithText("גופן").performScrollTo().performClick()
             onView(withText("נוטו סריף עברי")).perform(click())
             result.set(JSONObject()); checkFont("noto-serif-hebrew")
             fun checkAnchor() {

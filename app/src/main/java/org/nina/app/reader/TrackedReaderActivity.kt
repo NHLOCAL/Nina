@@ -17,6 +17,22 @@ import android.view.View
 import android.view.Window
 import android.widget.EditText
 import android.widget.Toast
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import androidx.activity.OnBackPressedCallback
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -174,34 +190,103 @@ abstract class TrackedReaderActivity : FragmentActivity() {
     }
 
     protected fun inputSettings() {
-        val names = arrayOf("Page Down", "Page Up", "Volume Down", "Volume Up", "חץ ימינה", "חץ שמאלה", "רוחב אזור הקשה", "כיוון הקשה וכפתורי חצים", "מצב רענון E Ink", "רענון מלא אוטומטי")
+        val names = arrayOf("Page Down", "Page Up", "Volume Down", "Volume Up", "חץ ימינה", "חץ שמאלה")
         val codes = intArrayOf(KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_VOLUME_DOWN,
             KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT)
         val preferences = getSharedPreferences("reader_inputs", MODE_PRIVATE)
-        AlertDialog.Builder(this).setTitle("כפתורים ואזורי הקשה").setItems(names) { _, index -> when {
-            index < codes.size -> AlertDialog.Builder(this).setTitle(names[index]).setItems(arrayOf("קדימה", "אחורה", "תפריט", "ללא פעולה")) { _, action ->
-                preferences.edit().putString("key_${codes[index]}", listOf("forward", "backward", "menu", "none")[action]).apply()
-            }.show()
-            index == codes.size -> askText("רוחב אזור צד באחוזים (10 עד 40)") { value -> value.toIntOrNull()?.let { preferences.edit().putInt("edge_percent", it.coerceIn(10, 40)).apply() } }
-            index == 7 -> AlertDialog.Builder(this).setItems(arrayOf("הקשה ימינה מקדמת", "הקשה שמאלה מקדמת", "לפי ההגדרה הכללית")) { _, action ->
-                lifecycleScope.launch {
-                    val old = repository.book(bookId) ?: book ?: return@launch
-                    book = old.copy(turnRightAdvances = when (action) { 0 -> true; 1 -> false; else -> null })
-                    repository.updateBook(book!!)
-                }
-            }.show()
-            index == 8 -> {
+        showReaderSheet("כפתורים ואזורי הקשה", if (rightAdvances()) "ימין: הבא · שמאל: הקודם" else "שמאל: הבא · ימין: הקודם") { dismiss ->
+            ReaderAction("כיוון הדפדוף", Icons.Outlined.SwapHoriz, {
+                dismiss()
+                AlertDialog.Builder(this@TrackedReaderActivity).setTitle("כיוון הדפדוף")
+                    .setSingleChoiceItems(arrayOf("שמאל לעמוד הבא", "ימין לעמוד הבא", "לפי ההגדרה הכללית"),
+                        when (book?.turnRightAdvances) { false -> 0; true -> 1; null -> 2 }) { dialog, choice ->
+                        lifecycleScope.launch {
+                            val old = repository.book(bookId) ?: book ?: return@launch
+                            book = old.copy(turnRightAdvances = when (choice) { 0 -> false; 1 -> true; else -> null })
+                            repository.updateBook(book!!)
+                        }
+                        dialog.dismiss()
+                    }.setNegativeButton("ביטול", null).show()
+            })
+            ReaderAction("רוחב אזורי ההקשה", Icons.Outlined.TouchApp, {
+                dismiss()
+                showReaderSlider("רוחב אזור בכל צד", preferences.getInt("edge_percent", 25).toFloat(), 10f..40f, 29,
+                    format = { "${it.toInt()}% בכל צד · המרכז פותח את התפריט" }) { preferences.edit().putInt("edge_percent", it.toInt()).apply() }
+            })
+            ReaderAction("מיפוי כפתורים", Icons.Outlined.Keyboard, {
+                dismiss()
+                AlertDialog.Builder(this@TrackedReaderActivity).setTitle("מיפוי כפתורים").setItems(names) { _, index ->
+                    AlertDialog.Builder(this@TrackedReaderActivity).setTitle(names[index]).setItems(arrayOf("קדימה", "אחורה", "תפריט", "ללא פעולה")) { _, action ->
+                        preferences.edit().putString("key_${codes[index]}", listOf("forward", "backward", "menu", "none")[action]).apply()
+                    }.show()
+                }.show()
+            })
+            ReaderAction("מצב רענון E Ink", Icons.Outlined.Contrast, {
+                dismiss()
                 val modes = eink.supportedModes
-                if (modes.isEmpty()) toast("Onyx SDK אינו זמין; תצוגת Android תקנית פעילה")
-                else AlertDialog.Builder(this).setTitle("מצב רענון").setItems(modes.toTypedArray()) { _, selected ->
+                if (modes.isEmpty()) toast("תצוגת Android תקנית פעילה; מצבי רענון חומרה אינם זמינים במכשיר זה")
+                else AlertDialog.Builder(this@TrackedReaderActivity).setTitle("מצב רענון").setItems(modes.toTypedArray()) { _, selected ->
                     if (eink.setMode(modes[selected])) preferences.edit().putString("eink_mode", modes[selected]).apply()
                     else toast("המכשיר לא אישר שינוי מצב רענון")
                 }.show()
+            })
+            ReaderAction("רענון מלא אוטומטי", Icons.Outlined.Refresh, {
+                dismiss()
+                showReaderSlider("רענון מלא אוטומטי", repository.settings.value.refreshEveryPages.toFloat(), 0f..100f, 99,
+                    format = { if (it.toInt() == 0) "כבוי" else "כל ${it.toInt()} עמודים" }) { interval ->
+                    lifecycleScope.launch { repository.updateSettings(repository.settings.value.copy(refreshEveryPages = interval.toInt())) }
+                }
+            })
+        }
+    }
+
+    /** Keep the document visible above every reader menu, including on tablets. */
+    protected fun showReaderSheet(title: String, subtitle: String = "",
+        footer: (@Composable (() -> Unit) -> Unit)? = null,
+        content: @Composable ColumnScope.(() -> Unit) -> Unit) {
+        if (isFinishing || isDestroyed) return
+        val dialog = BottomSheetDialog(this)
+        val sheet = ComposeView(this).apply {
+            setViewTreeLifecycleOwner(this@TrackedReaderActivity)
+            setViewTreeSavedStateRegistryOwner(this@TrackedReaderActivity)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent { org.nina.app.ui.NinaTheme { ReaderSheetContent(title, subtitle, dialog::dismiss, footer, content) } }
+        }
+        val height = (resources.displayMetrics.heightPixels / 2).coerceAtLeast(1)
+        dialog.setContentView(sheet, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, height))
+        dialog.behavior.apply {
+            isFitToContents = true
+            skipCollapsed = true
+            maxHeight = height
+            peekHeight = height
+            state = BottomSheetBehavior.STATE_EXPANDED
+        }
+        dialog.show()
+    }
+
+    protected fun showReaderSlider(title: String, initial: Float, range: ClosedFloatingPointRange<Float>, steps: Int = 0,
+        format: (Float) -> String = { it.toInt().toString() }, onApply: (Float) -> Unit) {
+        var value by mutableFloatStateOf(initial.coerceIn(range))
+        showReaderSheet(title, footer = { dismiss ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = dismiss) { Text("ביטול") }
+                Button(onClick = { dismiss(); onApply(value) }) { Text("החלה") }
             }
-            else -> askText("רענון מלא כל N עמודים (0 לכיבוי, עד 100)") { value -> value.toIntOrNull()?.let { interval ->
-                lifecycleScope.launch { repository.updateSettings(repository.settings.value.copy(refreshEveryPages = interval.coerceIn(0, 100))) }
-            } }
-        } }.show()
+        }) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(format(value), style = MaterialTheme.typography.headlineSmall)
+                Slider(value, { value = it }, valueRange = range, steps = steps, modifier = Modifier.semantics { contentDescription = title })
+            }
+        }
+    }
+
+    @Composable
+    protected fun ReaderLibraryFooter(dismiss: () -> Unit) {
+        OutlinedButton(onClick = { dismiss(); finish() }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 48.dp)) {
+            Icon(Icons.AutoMirrored.Outlined.MenuBook, null)
+            Spacer(Modifier.width(8.dp))
+            Text("חזרה לספרייה")
+        }
     }
 
     protected fun saveAnnotation(type: AnnotationType, quote: String = "", note: String = "", locator: String = currentLocator,
