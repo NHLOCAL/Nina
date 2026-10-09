@@ -17,6 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.nina.core.Book
 import org.nina.core.BookFormat
+import org.nina.core.FileSource
 import org.nina.core.ReadingStatus
 import org.nina.core.Snapshot
 
@@ -26,12 +27,13 @@ class LibraryInteractionTest {
     private val pdf = Book(id = "71f114a2-a54a-4c80-884d-8e30f51d71cb", title = "ספר בדיקה", format = BookFormat.PDF)
     private val epub = Book(id = "fd732af4-84ed-4e15-aa16-87e802248e89", title = "ספר נוסף", format = BookFormat.EPUB, status = ReadingStatus.READING)
 
-    private fun library(compact: Boolean = false, onSave: (Book) -> Unit = {}, onRemove: (Book) -> Unit = {}) {
+    private fun library(compact: Boolean = false, onSave: (Book) -> Unit = {}, onRemove: (Book) -> Unit = {},
+        snapshot: Snapshot = Snapshot(books = listOf(pdf, epub)), onOpen: (Book) -> Unit = {}) {
         compose.setContent {
             NinaTheme {
                 CompositionLocalProvider(LocalCompactHeight provides compact) {
                     Column(Modifier.width(360.dp).fillMaxSize()) {
-                        LibraryScreen(Snapshot(books = listOf(pdf, epub)), onOpen = {}, onDetails = {}, onAdd = {}, search = { emptySet() }, onSave = onSave, onRemove = onRemove)
+                        LibraryScreen(snapshot, onOpen = onOpen, onDetails = {}, onAdd = {}, search = { emptySet() }, onSave = onSave, onRemove = onRemove)
                     }
                 }
             }
@@ -87,5 +89,32 @@ class LibraryInteractionTest {
         compose.onNodeWithText("הסרה מהספרייה").performScrollTo().performClick()
         compose.onNodeWithText("הסרה מהספרייה").performClick()
         compose.runOnIdle { assertEquals(pdf.id, removed?.id) }
+    }
+
+    @Test fun foldersNavigateActualSourcesOpenBooksAndPreserveFilteringAndContextActions() {
+        var opened: Book? = null
+        library(snapshot = Snapshot(books = listOf(pdf, epub), sources = listOf(
+            FileSource(bookId = pdf.id, uri = "file:///storage/emulated/0/Books/Hebrew/first.pdf"),
+            FileSource(bookId = epub.id, uri = "content://com.android.externalstorage.documents/document/primary%3ABooks%2FEnglish%2Fsecond.epub"))), onOpen = { opened = it })
+        compose.onNodeWithContentDescription("תצוגת תיקיות").performClick().assertIsSelected()
+        compose.onNodeWithText("אחסון פנימי").performClick()
+        compose.onNodeWithText("Books").performClick()
+        compose.onNodeWithText("Hebrew").assertIsDisplayed()
+        compose.onNodeWithText("English").assertIsDisplayed()
+        filter("PDF").performScrollTo().performClick()
+        compose.onNodeWithText("English").assertDoesNotExist()
+        compose.onNodeWithText("Hebrew").performClick()
+        compose.onNodeWithText(pdf.title).performTouchInput { longClick() }
+        compose.onNodeWithText("פתיחת הספר").assertIsDisplayed()
+        compose.onNodeWithContentDescription("סגירת אפשרויות הספר").performClick()
+        compose.onNodeWithText(pdf.title).performClick()
+        compose.runOnIdle { assertEquals(pdf.id, opened?.id) }
+        compose.onNodeWithContentDescription("תיקיית האב").performClick()
+        compose.onNodeWithText("Hebrew").assertIsDisplayed()
+        filter("הכול").performScrollTo().performClick()
+        compose.onNodeWithText("English").assertIsDisplayed()
+        compose.onNodeWithContentDescription("תצוגת רשימה").performClick().assertIsSelected()
+        compose.onNodeWithText(pdf.title).assertIsDisplayed()
+        compose.onNodeWithText(epub.title).assertIsDisplayed()
     }
 }
