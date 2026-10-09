@@ -27,3 +27,8 @@ Verification covers 82 passing automated checks: 45 portable core tests and 11 a
 Local builds place the APK at `app/build/outputs/apk/debug/app-debug.apk`. The delivered development copy is `artifacts/delivery/Nina-1.0-dev.apk`; generated APKs and raw captures are ignored by Git. [7-inch portrait](docs/screenshots/page-7-portrait.png), [landscape](docs/screenshots/page-7-landscape.png) and [font selection](docs/screenshots/page-7-font-picker.png) captures are retained in the repository. Interface copy is limited to actions, status and information useful for decisions.
 
 The [browser statistics report](docs/qa/report/reading-report.html) has a Material Design inspired responsive layout, embedded Heebo, keyboard period controls, complete chart labels and print styles. The sample is an actual export from the emulator's original QA book fixtures.
+
+## GitHub delivery
+Source and its complete milestone history are hosted at [NHLOCAL/Nina](https://github.com/NHLOCAL/Nina). [Development releases](https://github.com/NHLOCAL/Nina/releases) carry the tested APK, standalone report sample and SHA256 checksums. Development APKs use the Android debug signing identity; they are not certified production releases.
+
+[GitHub Actions](https://github.com/NHLOCAL/Nina/actions/workflows/verify.yml) runs core tests, app unit tests, Android compilation and lint on pushes and pull requests. Android emulator and physical-device checks are documented separately in the acceptance record. Official actions are pinned to immutable commits, with read-only repository permissions.
