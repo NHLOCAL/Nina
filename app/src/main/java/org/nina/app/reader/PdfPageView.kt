@@ -46,7 +46,7 @@ class PdfPageView(context: Context) : View(context) {
     })
     private val gestureDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
         override fun onDown(event: MotionEvent) = true
-        override fun onSingleTapUp(event: MotionEvent): Boolean { onTap?.invoke(event.x); performClick(); return true }
+        override fun onSingleTapConfirmed(event: MotionEvent): Boolean { onTap?.invoke(event.x); performClick(); return true }
         override fun onLongPress(event: MotionEvent) { selectionStart = charAt(event.x, event.y); selectionEnd = selectionStart; invalidate() }
         override fun onDoubleTap(event: MotionEvent): Boolean { zoom = if (zoom > 1f) 1f else 2f; panX = 0f; panY = 0f; onViewChanged?.invoke(); invalidate(); return true }
     })

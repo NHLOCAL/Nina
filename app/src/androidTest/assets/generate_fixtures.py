@@ -42,6 +42,13 @@ pdf.drawString(50, 710, 'Second page 456')
 rtl_line(pdf, 'עמוד שני שלום', 550, 640)
 pdf.save()
 
+# A blank cover must not make a text-bearing document appear image-only.
+blank_cover = canvas.Canvas(str(out / 'hebrew-blank-cover.pdf'), pagesize=(600, 800), invariant=1)
+blank_cover.setTitle('Original Nina blank-cover text fixture')
+blank_cover.showPage()
+rtl_line(blank_cover, 'עמוד שני שלום', 550, 640)
+blank_cover.save()
+
 with tempfile.TemporaryDirectory(prefix='nina-pdf-fixtures-') as tmp:
     image = Path(tmp) / 'scan'
     subprocess.run([args.pdftoppm, '-f', '1', '-singlefile', '-scale-to', '1000', '-png', str(out / 'hebrew-text.pdf'), str(image)], check=True)
@@ -58,4 +65,4 @@ with zipfile.ZipFile(out / 'hebrew.epub', 'w') as epub:
     epub.writestr('OEBPS/content.opf', '<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="book">urn:nina:test:hebrew</dc:identifier><dc:title>ספר בדיקה מקורי</dc:title><dc:language>he</dc:language><meta property="dcterms:modified">2026-10-08T00:00:00Z</meta></metadata><manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/></manifest><spine page-progression-direction="rtl"><itemref idref="chapter"/></spine></package>')
     epub.writestr('OEBPS/chapter.xhtml', chapter)
     epub.writestr('OEBPS/nav.xhtml', '<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" dir="rtl"><head><title>תוכן עניינים</title></head><body><nav epub:type="toc"><ol><li><a href="chapter.xhtml">פרק ראשון</a></li></ol></nav></body></html>')
-print('Generated hebrew-text.pdf, hebrew-scan.pdf, malformed.pdf, hebrew.epub')
+print('Generated hebrew-text.pdf, hebrew-blank-cover.pdf, hebrew-scan.pdf, malformed.pdf, hebrew.epub')

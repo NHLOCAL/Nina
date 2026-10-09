@@ -86,7 +86,7 @@ data class ReaderSettings(
     val marginsDp: Int = 20,
     val inactivityTimeoutMillis: Long = 600_000,
     val refreshEveryPages: Int = 0,
-    val turnRightAdvances: Boolean = true,
+    val turnRightAdvances: Boolean = false,
     val syncAnnotations: Boolean = false,
     val fontFamily: String = "serif",
     val alignment: String = "start",

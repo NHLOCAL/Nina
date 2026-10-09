@@ -63,6 +63,28 @@ class ReaderEnginesTest {
         } finally { engine.close(); file.delete() }
     }
 
+    @Test fun blankPdfCoverDoesNotPreventSearchingHebrewOnLaterPages() = runBlocking {
+        val engine = PdfiumEngine(context)
+        val file = fixture("hebrew-blank-cover.pdf")
+        try {
+            engine.open(Uri.fromFile(file).toString())
+            assertEquals(2, engine.pageCount)
+            val cover = engine.render(0, 800, 1f)
+            try {
+                assertTrue(cover.text.isBlank())
+                assertTrue(cover.glyphs.isEmpty())
+            } finally { cover.bitmap.recycle() }
+            val hits = engine.search("שלום", ignoreMarks = true)
+            assertEquals(1, hits.size)
+            assertEquals(1, hits.single().page)
+            val textPage = engine.render(1, 800, 1f)
+            try {
+                assertTrue(HebrewNormalizer.findAll(textPage.text, "שלום", true).isNotEmpty())
+                assertTrue(textPage.glyphs.isNotEmpty())
+            } finally { textPage.bitmap.recycle() }
+        } finally { engine.close(); file.delete() }
+    }
+
     @Test fun scannedPdfRendersWithoutInventedTextOrSearchResults() = runBlocking {
         val engine = PdfiumEngine(context)
         val file = fixture("hebrew-scan.pdf")
