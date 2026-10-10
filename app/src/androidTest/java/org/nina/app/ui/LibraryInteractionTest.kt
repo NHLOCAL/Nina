@@ -42,15 +42,30 @@ class LibraryInteractionTest {
 
     private fun filter(title: String) = compose.onNode(hasText(title) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected))
 
-    @Test fun activeFormatAndReadingStatusHaveSelectedSemanticsAndFilterBooks() {
+    private fun openFilters() = compose.onNode(hasText("סינון:", substring = true) and hasClickAction()).performClick()
+    private fun closeFilters() = compose.onNodeWithText("סיום").performClick()
+    private fun chooseView(name: String) {
+        compose.onNode(hasText("תצוגה:", substring = true) and hasClickAction()).performClick()
+        compose.onNodeWithContentDescription("תצוגת $name").performClick()
+        compose.onNodeWithText("תצוגה: $name").assertIsDisplayed()
+    }
+
+    @Test fun activeFormatAndReadingStatusRemainIndependentAndFilterBooks() {
         library()
-        filter("הכול").assertIsSelected()
+        openFilters()
+        filter("כל המצבים").assertIsSelected()
         filter("PDF").performScrollTo().performClick().assertIsSelected()
-        filter("הכול").assertIsNotSelected()
+        closeFilters()
         compose.onNodeWithText(pdf.title).assertIsDisplayed()
         compose.onNodeWithText(epub.title).assertDoesNotExist()
+        openFilters()
         filter("בקריאה").performScrollTo().performClick().assertIsSelected()
-        filter("PDF").assertIsNotSelected()
+        filter("PDF").assertIsSelected()
+        closeFilters()
+        compose.onNodeWithText("לא נמצאו ספרים").assertIsDisplayed()
+        openFilters()
+        filter("כל הפורמטים").performScrollTo().performClick()
+        closeFilters()
         compose.onNodeWithText(epub.title).assertIsDisplayed()
         compose.onNodeWithText(pdf.title).assertDoesNotExist()
     }
@@ -96,12 +111,14 @@ class LibraryInteractionTest {
         library(snapshot = Snapshot(books = listOf(pdf, epub), sources = listOf(
             FileSource(bookId = pdf.id, uri = "file:///storage/emulated/0/Books/Hebrew/first.pdf"),
             FileSource(bookId = epub.id, uri = "content://com.android.externalstorage.documents/document/primary%3ABooks%2FEnglish%2Fsecond.epub"))), onOpen = { opened = it })
-        compose.onNodeWithContentDescription("תצוגת תיקיות").performClick().assertIsSelected()
+        chooseView("תיקיות")
         compose.onNodeWithText("אחסון פנימי").performClick()
         compose.onNodeWithText("Books").performClick()
         compose.onNodeWithText("Hebrew").assertIsDisplayed()
         compose.onNodeWithText("English").assertIsDisplayed()
+        openFilters()
         filter("PDF").performScrollTo().performClick()
+        closeFilters()
         compose.onNodeWithText("English").assertDoesNotExist()
         compose.onNodeWithText("Hebrew").performClick()
         compose.onNodeWithText(pdf.title).performTouchInput { longClick() }
@@ -111,9 +128,11 @@ class LibraryInteractionTest {
         compose.runOnIdle { assertEquals(pdf.id, opened?.id) }
         compose.onNodeWithContentDescription("תיקיית האב").performClick()
         compose.onNodeWithText("Hebrew").assertIsDisplayed()
-        filter("הכול").performScrollTo().performClick()
+        openFilters()
+        filter("כל הפורמטים").performScrollTo().performClick()
+        closeFilters()
         compose.onNodeWithText("English").assertIsDisplayed()
-        compose.onNodeWithContentDescription("תצוגת רשימה").performClick().assertIsSelected()
+        chooseView("רשימה")
         compose.onNodeWithText(pdf.title).assertIsDisplayed()
         compose.onNodeWithText(epub.title).assertIsDisplayed()
     }

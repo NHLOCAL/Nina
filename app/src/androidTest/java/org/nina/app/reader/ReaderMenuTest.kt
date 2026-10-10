@@ -101,13 +101,16 @@ class ReaderMenuTest {
         }
     }
 
-    private fun assertDirectControls(locationField: String) {
-        compose.onNodeWithContentDescription(locationField).assertIsDisplayed()
+    private fun assertDirectControls(locationField: String, hasContents: Boolean = false) {
+        compose.onNodeWithContentDescription(locationField).performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("מעבר למיקום שנבחר").assertIsDisplayed()
         compose.onNodeWithContentDescription("מיקום בספר").assertIsDisplayed()
-        listOf("חזרה לספרייה", "תוכן עניינים", "חיפוש בספר", "הוספת סימנייה").forEach { description ->
-            compose.onNodeWithContentDescription(description).assertIsDisplayed()
+        compose.onNodeWithContentDescription("חזרה למסך הקודם").assertIsDisplayed()
+        listOf("חיפוש בספר", "הוספת סימנייה", "הערות וסימניות").forEach { description ->
+            compose.onNodeWithContentDescription(description).performScrollTo().assertIsDisplayed()
         }
+        if (hasContents) compose.onNodeWithContentDescription("תוכן עניינים").performScrollTo().assertIsDisplayed()
+        else compose.onNodeWithContentDescription("תוכן עניינים").assertDoesNotExist()
         listOf("ניווט", "תצוגה", "עוד").forEach { title ->
             compose.onNode(hasText(title) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).assertDoesNotExist()
         }
@@ -191,11 +194,11 @@ class ReaderMenuTest {
     private fun checkEpubNavigation(book: Book, scenario: ActivityScenario<EpubReaderActivity>) {
         val initial = epubProgress(scenario)
         openMenu(scenario)
-        assertDirectControls("מעבר למיקום")
-        compose.onNodeWithContentDescription("גופן").assertIsDisplayed()
-        compose.onNodeWithContentDescription("מעבר למיקום").performTextReplacement("999999")
+        assertDirectControls("מעבר למיקום", hasContents = true)
+        compose.onNodeWithContentDescription("גופן").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("מעבר למיקום").performScrollTo().performTextReplacement("999999")
         compose.onNodeWithContentDescription("מעבר למיקום שנבחר").assertIsNotEnabled()
-        compose.onNodeWithContentDescription("מעבר למיקום").performTextReplacement("2")
+        compose.onNodeWithContentDescription("מעבר למיקום").performScrollTo().performTextReplacement("2")
         compose.onNodeWithContentDescription("מעבר למיקום שנבחר").assertIsEnabled().performClick()
         compose.waitUntil(20_000) {
             epubProgress(scenario) > initial + .00001 && (runBlocking { repository.position(book.id) }?.progression ?: 0.0) > initial + .00001
@@ -220,7 +223,7 @@ class ReaderMenuTest {
         withPdf(fixture("hebrew-blank-cover.pdf"), deleteFile = true) { book, scenario ->
             openMenu(scenario)
             assertDirectControls("מעבר לעמוד")
-            compose.onNodeWithContentDescription("חיתוך שוליים").assertIsDisplayed()
+            compose.onNodeWithContentDescription("אפשרויות תצוגה").performScrollTo().assertIsDisplayed()
             onView(withId(com.google.android.material.R.id.design_bottom_sheet)).check { view, error ->
                 if (error != null) throw error
                 val location = IntArray(2)
@@ -228,15 +231,16 @@ class ReaderMenuTest {
                 assertTrue("Sheet must leave the upper half of the document visible", view.height <= context.resources.displayMetrics.heightPixels / 2f + 2)
                 assertTrue("Sheet belongs in the lower half, allowing system bar insets", location[1] >= context.resources.displayMetrics.heightPixels * 0.45f)
             }
-            compose.onNodeWithContentDescription("מעבר לעמוד").performTextReplacement("9999")
+            compose.onNodeWithContentDescription("מעבר לעמוד").performScrollTo().performTextReplacement("9999")
             compose.onNodeWithContentDescription("מעבר למיקום שנבחר").assertIsNotEnabled()
-            compose.onNodeWithContentDescription("מעבר לעמוד").performTextReplacement("2")
+            compose.onNodeWithContentDescription("מעבר לעמוד").performScrollTo().performTextReplacement("2")
             compose.onNodeWithContentDescription("מעבר למיקום שנבחר").assertIsEnabled().performClick()
             awaitPdfPage(book, 1)
             openMenu(scenario)
             slideToStart()
             awaitPdfPage(book, 0)
-            compose.onNodeWithContentDescription("חיתוך שוליים").performClick()
+            compose.onNodeWithContentDescription("אפשרויות תצוגה").performScrollTo().performClick()
+            compose.onNodeWithText("חיתוך שוליים").performScrollTo().performClick()
             compose.onNodeWithText("5%").performScrollTo().performClick()
             compose.onNodeWithText("החלת החיתוך").assertIsDisplayed().performClick()
             scenario.onActivity { activity ->
@@ -244,13 +248,68 @@ class ReaderMenuTest {
                 assertEquals(RectF(0.05f, 0.05f, 0.95f, 0.95f), view.crop)
             }
             openMenu(scenario)
-            compose.onNodeWithContentDescription("חיתוך שוליים").performClick()
+            compose.onNodeWithContentDescription("אפשרויות תצוגה").performScrollTo().performClick()
+            compose.onNodeWithText("חיתוך שוליים").performScrollTo().performClick()
             compose.onNodeWithText("איפוס").performScrollTo().performClick()
             compose.onNodeWithContentDescription("סגירה וחזרה לקריאה").performClick()
             scenario.onActivity { activity ->
                 val view = children(activity.window.decorView).filterIsInstance<PdfPageView>().first()
                 assertEquals("Dismissed crop changes must not alter the document", RectF(0.05f, 0.05f, 0.95f, 0.95f), view.crop)
             }
+        }
+    }
+
+    @Test fun readerPanelShowsBookContextAndSavedMarksWithoutDisabledContents() {
+        withPdf(fixture("hebrew-blank-cover.pdf"), deleteFile = true) { book, scenario ->
+            openMenu(scenario)
+            compose.onNodeWithText(book.title).assertIsDisplayed()
+            compose.onNodeWithContentDescription("חזרה למסך הקודם").assertIsDisplayed()
+            compose.onNodeWithContentDescription("תוכן עניינים").assertDoesNotExist()
+            compose.onNodeWithText("הוספת סימנייה").performScrollTo().performClick()
+            compose.waitUntil(5_000) {
+                runBlocking { repository.snapshot() }.annotations.any { it.bookId == book.id && !it.deleted }
+            }
+            openMenu(scenario)
+            compose.onNodeWithContentDescription("מעבר לעמוד").performScrollTo().performTextReplacement("2")
+            compose.onNodeWithContentDescription("מעבר למיקום שנבחר").performClick()
+            awaitPdfPage(book, 1)
+            openMenu(scenario)
+            compose.onNodeWithText("הערות וסימניות").performScrollTo().performClick()
+            compose.onNodeWithText("סימנייה").assertIsDisplayed().performClick()
+            awaitPdfPage(book, 0)
+            openMenu(scenario)
+            compose.onNodeWithText("הערות וסימניות").performScrollTo().performClick()
+            compose.onNodeWithContentDescription("חזרה בתפריט").performClick()
+            compose.onNodeWithText(book.title).assertIsDisplayed()
+            compose.onNodeWithContentDescription("סגירה וחזרה לקריאה").performClick()
+        }
+    }
+
+    @Test fun pdfAppearanceApplyAndCancelReturnToParentPanel() {
+        withPdf(fixture("hebrew-blank-cover.pdf"), deleteFile = true) { book, scenario ->
+            openMenu(scenario)
+            compose.onNodeWithContentDescription("אפשרויות תצוגה").performScrollTo().performClick()
+            compose.onNodeWithText("תצוגת PDF").assertIsDisplayed()
+            compose.onNodeWithText("ניגודיות").performScrollTo().performClick()
+            compose.onNodeWithText("ביטול").performClick()
+            compose.onNodeWithText("תצוגת PDF").assertIsDisplayed()
+            compose.onNodeWithText("ניגודיות").performScrollTo().performClick()
+            compose.onNodeWithText("החלה").performClick()
+            compose.onNodeWithText("תצוגת PDF").assertIsDisplayed()
+            compose.onNodeWithText("ניגודיות").performScrollTo().performClick()
+            androidx.test.espresso.Espresso.pressBack()
+            compose.onNodeWithText("תצוגת PDF").assertIsDisplayed()
+            compose.onNodeWithText("חיתוך שוליים").performScrollTo().performClick()
+            compose.onNodeWithText("5%").performScrollTo().performClick()
+            compose.onNodeWithContentDescription("חזרה בתפריט").performClick()
+            scenario.onActivity { activity ->
+                val view = children(activity.window.decorView).filterIsInstance<PdfPageView>().first()
+                assertEquals("Back cancels staged crop", RectF(0f, 0f, 1f, 1f), view.crop)
+            }
+            compose.onNodeWithText("תצוגת PDF").assertIsDisplayed()
+            compose.onNodeWithContentDescription("חזרה בתפריט").performClick()
+            compose.onNodeWithText(book.title).assertIsDisplayed()
+            compose.onNodeWithContentDescription("סגירה וחזרה לקריאה").performClick()
         }
     }
 
@@ -277,7 +336,7 @@ class ReaderMenuTest {
             assumeTrue("External PDF needs at least two pages", pages >= 2)
             openMenu(scenario)
             assertDirectControls("מעבר לעמוד")
-            compose.onNodeWithContentDescription("מעבר לעמוד").performTextReplacement("2")
+            compose.onNodeWithContentDescription("מעבר לעמוד").performScrollTo().performTextReplacement("2")
             compose.onNodeWithContentDescription("מעבר למיקום שנבחר").performClick()
             awaitPdfPage(book, 1)
             openMenu(scenario)

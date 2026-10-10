@@ -14,6 +14,7 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -61,6 +62,7 @@ val LocalCompactHeight = staticCompositionLocalOf { false }
     val scope = rememberCoroutineScope()
     val snackbars = remember { SnackbarHostState() }
     var destination by rememberSaveable { mutableIntStateOf(0) }
+    val destinationState = rememberSaveableStateHolder()
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
     var addMenu by remember { mutableStateOf(false) }
     val work by remember { WorkManager.getInstance(activity).getWorkInfosForUniqueWorkFlow("library-scan") }.collectAsStateWithLifecycle(emptyList())
@@ -93,14 +95,14 @@ val LocalCompactHeight = staticCompositionLocalOf { false }
                             }
                             BookDetails(detail, snapshot, onSave = { scope.launch { activity.repository.updateBook(it); activity.message.value = "פרטי הספר נשמרו" } }, onOpen = { activity.openBook(detail) }, onRemove = { scope.launch { activity.repository.removeBook(detail.id); detailId = null } }, onLocate = { activity.chooseFileForBook(detail.id) })
                         }
-                        else when (destination) {
+                        else destinationState.SaveableStateProvider(destination) { when (destination) {
                             0 -> LibraryScreen(snapshot, onOpen = { activity.openBook(it) }, onDetails = { detailId = it.id }, onAdd = { addMenu = true }, search = { activity.repository.searchBooks(it) },
                                 onSave = { book -> scope.launch { activity.repository.updateBook(book) } }, onRemove = { book -> scope.launch { activity.repository.removeBook(book.id); activity.message.value = "הספר הוסר מהספרייה" } },
                                 bottomContentPadding = if (scan != null) 104.dp else 24.dp)
                             1 -> NotebookScreen(snapshot, onOpen = { book, annotation -> activity.openBook(book, annotation.locator) }, onSave = { scope.launch { activity.repository.updateAnnotation(it) } }, onExport = { activity.includeAnnotations = true; activity.export(it) })
                             2 -> StatisticsScreen(snapshot) { activity.includeAnnotations = false; activity.export("report") }
                             3 -> SettingsScreen(snapshot, activity)
-                        }
+                        } }
                     }
                     scan?.let { info -> ScanProgress(info, { activity.cancelScan() }, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 8.dp)) }
                     }
@@ -125,7 +127,7 @@ val LocalCompactHeight = staticCompositionLocalOf { false }
 }
 
 @Composable private fun CompactNavigation(selected: Int, onSelect: (Int) -> Unit) {
-    val navigationHeight = if (LocalDensity.current.fontScale >= 1.5f) 88.dp else 72.dp
+    val navigationHeight = if (LocalDensity.current.fontScale >= 1.5f) 104.dp else 72.dp
     Surface(color = Paper) {
         Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))) {
             HorizontalDivider(color = Rule)
@@ -134,7 +136,7 @@ val LocalCompactHeight = staticCompositionLocalOf { false }
                 destinations.forEachIndexed { index, destination ->
                     NavigationBarItem(selected = selected == index, onClick = { onSelect(index) },
                         icon = { Icon(destination.icon, null) },
-                        label = { Text(destination.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (selected == index) FontWeight.Bold else FontWeight.Normal) },
+                        label = { Text(destination.title, maxLines = 2, fontWeight = if (selected == index) FontWeight.Bold else FontWeight.Normal) },
                         colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primary,
                             selectedIconColor = MaterialTheme.colorScheme.onPrimary, selectedTextColor = MaterialTheme.colorScheme.primary))
                 }
@@ -156,15 +158,22 @@ val LocalCompactHeight = staticCompositionLocalOf { false }
     }
 }
 
-@Composable fun PageHeading(title: String, subtitle: String, action: (@Composable () -> Unit)? = null) {
-    val compact = LocalCompactHeight.current
-    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = if (compact) 4.dp else 8.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-            if (subtitle.isNotEmpty()) Text(subtitle, style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium, color = Quiet, modifier = Modifier.padding(top = if (compact) 0.dp else 4.dp), maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
-        }
-        action?.invoke()
+/** One contextual heading/action row; it replaces each screen's old heading. */
+@Composable internal fun AppToolbar(title: String, titleExpands: Boolean = true,
+    navigation: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp).heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        navigation?.invoke()
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+            modifier = (if (titleExpands) Modifier.weight(1f) else Modifier).semantics { heading() })
+        actions()
     }
+}
+
+@Composable fun PageHeading(title: String, subtitle: String, action: (@Composable () -> Unit)? = null) {
+    AppToolbar(title) { action?.invoke() }
+    if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Quiet,
+        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 8.dp))
 }
 
 fun progress(snapshot: Snapshot, bookId: String): Double = snapshot.positions.filter { it.bookId == bookId }.maxByOrNull { it.updatedAt }?.progression ?: 0.0
@@ -172,16 +181,21 @@ fun statusLabel(status: ReadingStatus): String = when (status) { ReadingStatus.N
 fun duration(value: Long): String { val minutes = value / 60000; val minuteText = if (minutes % 60 == 1L) "דקה אחת" else "${minutes % 60} דקות"; return if (minutes < 60) minuteText else (if (minutes / 60 == 1L) "שעה אחת" else "${minutes / 60} שעות") + (if (minutes % 60 > 0) " ו-$minuteText" else "") }
 fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.ofEpochMilli(value).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM.yyyy · HH:mm"))
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable internal fun LibraryScreen(snapshot: Snapshot, onOpen: (Book) -> Unit, onDetails: (Book) -> Unit, onAdd: () -> Unit, search: suspend (String) -> Set<String>,
     onSave: (Book) -> Unit, onRemove: (Book) -> Unit, bottomContentPadding: Dp = 24.dp) {
     val compact = LocalCompactHeight.current
     val fontScale = LocalDensity.current.fontScale
-    var query by rememberSaveable { mutableStateOf("") }; var filter by rememberSaveable { mutableStateOf("הכול") }; var shelf by rememberSaveable { mutableStateOf("כל המדפים") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var statusFilter by rememberSaveable { mutableStateOf("כל המצבים") }
+    var formatFilter by rememberSaveable { mutableStateOf("כל הפורמטים") }
+    var shelf by rememberSaveable { mutableStateOf("כל המדפים") }
+    var filterMenu by remember { mutableStateOf(false) }
+    var viewMenu by remember { mutableStateOf(false) }
     var view by rememberSaveable { mutableIntStateOf(if (compact && fontScale >= 1.5f) 1 else 0) }
     var folderId by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by rememberSaveable { mutableIntStateOf(0) }; var sortMenu by remember { mutableStateOf(false) }
-    var showSearch by rememberSaveable { mutableStateOf(false) }
+    var showSearch by rememberSaveable { mutableStateOf(!compact) }
     var menuBookId by rememberSaveable { mutableStateOf<String?>(null) }
     var removalBookId by rememberSaveable { mutableStateOf<String?>(null) }
     var indexedMatches by remember { mutableStateOf(emptySet<String>()) }
@@ -193,21 +207,19 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
     BackHandler(view == 2 && folderId != null && menuBookId == null && removalBookId == null) { folderId = currentFolder?.parentId }
     val books = allBooks.filter { b ->
         val haystack = HebrewNormalizer.normalize(listOf(b.title, b.author, b.series, b.tags.joinToString(" ")).joinToString(" "))
-        (haystack.contains(HebrewNormalizer.normalize(query)) || b.id in indexedMatches) && (filter == "הכול" || statusLabel(b.status) == filter || b.format.name == filter) && (shelf == "כל המדפים" || shelf in b.shelves)
+        (haystack.contains(HebrewNormalizer.normalize(query)) || b.id in indexedMatches) && (statusFilter == "כל המצבים" || statusLabel(b.status) == statusFilter) && (formatFilter == "כל הפורמטים" || b.format.name == formatFilter) && (shelf == "כל המדפים" || shelf in b.shelves)
     }.let { list -> when (sort) { 1 -> list.sortedBy { it.title }; 2 -> list.sortedBy { it.author }; 3 -> list.sortedByDescending { progress(snapshot, it.id) }; 4 -> list.sortedByDescending { b -> snapshot.sessions.filter { it.bookId == b.id }.sumOf { it.activeMillis } }; else -> list.sortedByDescending { b -> snapshot.positions.filter { it.bookId == b.id }.maxOfOrNull { it.updatedAt } ?: b.updatedAt } } }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val inlineSearch = allBooks.isNotEmpty() && maxWidth >= 560.dp && fontScale <= 1.3f
         Column {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("ספרייה", style = MaterialTheme.typography.headlineSmall, modifier = if (inlineSearch) Modifier.semantics { heading() } else Modifier.weight(1f).semantics { heading() })
+            AppToolbar("ספרייה", titleExpands = !inlineSearch) {
                 if (inlineSearch) LibrarySearch(query, { query = it }, Modifier.weight(1f))
-                else if (compact && allBooks.isNotEmpty()) IconButton(onClick = { showSearch = !showSearch }) { Icon(Icons.Outlined.Search, if (showSearch) "סגירת חיפוש" else "פתיחת חיפוש") }
+                else if (allBooks.isNotEmpty()) IconButton(onClick = { showSearch = !showSearch }) { Icon(Icons.Outlined.Search, if (showSearch) "סגירת חיפוש" else "פתיחת חיפוש") }
                 FilledTonalButton(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
                     Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(4.dp)); Text("הוספה")
                 }
             }
-            if (allBooks.isNotEmpty() && !inlineSearch && (!compact || showSearch)) LibrarySearch(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 24.dp))
+            if (allBooks.isNotEmpty() && !inlineSearch && showSearch) LibrarySearch(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 24.dp))
         }
     }
     if (allBooks.isEmpty()) {
@@ -219,25 +231,52 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
         }
         return
     }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("הכול", "בקריאה", "הושלם", "טרם נקרא", "EPUB", "PDF", "TXT", "DOCX").forEach { text -> LibraryFilter(text, filter == text) { filter = text } }
+    val shelves = allBooks.flatMap { it.shelves }.distinct().sorted()
+    val activeFilters = listOfNotNull(statusFilter.takeUnless { it == "כל המצבים" },
+        formatFilter.takeUnless { it == "כל הפורמטים" }, shelf.takeUnless { it == "כל המדפים" })
+    val sortNames = listOf("עדכון אחרון", "שם הספר", "מחבר", "התקדמות", "זמן קריאה")
+    val viewNames = listOf("כריכות", "רשימה", "תיקיות")
+    val visibleCount = if (view == 2 && currentFolder != null) books.count { it.id in currentFolder.descendantBookIds } else books.size
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.Center,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+            Text(bookCount(visibleCount), style = MaterialTheme.typography.labelLarge, color = Quiet)
+        }
+        TextButton(onClick = { filterMenu = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+            Icon(Icons.Outlined.FilterList, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp))
+            Text("סינון: ${activeFilters.joinToString(" · ").ifBlank { "הכול" }}")
+        }
+        Box {
+            TextButton(onClick = { sortMenu = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Icon(Icons.AutoMirrored.Outlined.Sort, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp))
+                Text("מיון: ${sortNames[sort]}")
+            }
+            DropdownMenu(sortMenu, { sortMenu = false }) {
+                sortNames.forEachIndexed { index, name -> DropdownMenuItem(text = { Text(name) },
+                    modifier = Modifier.heightIn(min = 48.dp).semantics { selected = sort == index },
+                    leadingIcon = { if (sort == index) Icon(Icons.Outlined.Check, null) },
+                    onClick = { sort = index; sortMenu = false }) }
+            }
+        }
+        Box {
+            TextButton(onClick = { viewMenu = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Icon(when (view) { 1 -> Icons.AutoMirrored.Outlined.ViewList; 2 -> Icons.Outlined.FolderOpen; else -> Icons.Outlined.GridView }, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp)); Text("תצוגה: ${viewNames[view]}")
+            }
+            DropdownMenu(viewMenu, { viewMenu = false }) {
+                viewNames.forEachIndexed { index, name -> DropdownMenuItem(text = { Text(name) },
+                    modifier = Modifier.heightIn(min = 48.dp).semantics { selected = view == index; contentDescription = "תצוגת $name" },
+                    leadingIcon = { if (view == index) Icon(Icons.Outlined.Check, null) },
+                    onClick = { view = index; viewMenu = false }) }
+            }
+        }
+        if (activeFilters.isNotEmpty()) TextButton(onClick = { statusFilter = "כל המצבים"; formatFilter = "כל הפורמטים"; shelf = "כל המדפים" },
+            modifier = Modifier.heightIn(min = 48.dp)) { Text("ניקוי סינון") }
     }
     HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Rule)
-    val shelves = allBooks.flatMap { it.shelves }.distinct().sorted()
-    if (shelves.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        (listOf("כל המדפים") + shelves).forEach { text -> LibraryFilter(text, shelf == text, Icons.Outlined.Folder) { shelf = text } }
-    }
-    val visibleCount = if (view == 2 && currentFolder != null) books.count { it.id in currentFolder.descendantBookIds } else books.size
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(bookCount(visibleCount), Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.labelLarge, color = Quiet)
-        Box {
-            IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Outlined.Sort, "מיון: ${listOf("עדכון אחרון", "שם הספר", "מחבר", "התקדמות", "זמן קריאה")[sort]}") }
-            DropdownMenu(sortMenu, { sortMenu = false }) { listOf("עדכון אחרון", "שם הספר", "מחבר", "התקדמות", "זמן קריאה").forEachIndexed { index, name -> DropdownMenuItem(text = { Text(name) }, onClick = { sort = index; sortMenu = false }) } }
-        }
-        LibraryViewButton(Icons.Outlined.GridView, "תצוגת כריכות", view == 0) { view = 0 }
-        LibraryViewButton(Icons.AutoMirrored.Outlined.ViewList, "תצוגת רשימה", view == 1) { view = 1 }
-        LibraryViewButton(Icons.Outlined.FolderOpen, "תצוגת תיקיות", view == 2) { view = 2 }
-    }
+    if (filterMenu) LibraryFiltersDialog(statusFilter, formatFilter, shelf, shelves,
+        onStatus = { statusFilter = it }, onFormat = { formatFilter = it }, onShelf = { shelf = it },
+        onClear = { statusFilter = "כל המצבים"; formatFilter = "כל הפורמטים"; shelf = "כל המדפים" }, onDismiss = { filterMenu = false })
     if (view == 2) {
         LibraryFolderBreadcrumbs(currentFolder, folders, onNavigate = { folderId = it })
         val bookIds = books.mapTo(hashSetOf()) { it.id }
@@ -256,12 +295,12 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
                 Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Outlined.SearchOff, null, Modifier.size(40.dp))
                     Text("לא נמצאו ספרים בתיקייה", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium)
-                    if (query.isNotBlank() || filter != "הכול" || shelf != "כל המדפים") TextButton(onClick = { query = ""; filter = "הכול"; shelf = "כל המדפים" }) { Text("ניקוי חיפוש וסינון") }
+                    if (query.isNotBlank() || activeFilters.isNotEmpty()) TextButton(onClick = { query = ""; statusFilter = "כל המצבים"; formatFilter = "כל הפורמטים"; shelf = "כל המדפים" }) { Text("ניקוי חיפוש וסינון") }
                 }
             }
         }
     } else if (books.isEmpty()) Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Outlined.SearchOff, null, Modifier.size(48.dp)); Text("לא נמצאו ספרים", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 16.dp)); TextButton(onClick = { query = ""; filter = "הכול"; shelf = "כל המדפים" }) { Text("ניקוי חיפוש וסינון") }
+        Icon(Icons.Outlined.SearchOff, null, Modifier.size(48.dp)); Text("לא נמצאו ספרים", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 16.dp)); TextButton(onClick = { query = ""; statusFilter = "כל המצבים"; formatFilter = "כל הפורמטים"; shelf = "כל המדפים" }) { Text("ניקוי חיפוש וסינון") }
     }
     else if (view == 0) LazyVerticalGrid(columns = GridCells.Adaptive(155.dp), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = bottomContentPadding, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         items(books, key = { it.id }) { book -> BookTile(book, snapshot, onOpen, onOptions = { menuBookId = it.id }) }
@@ -287,10 +326,34 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
 
 private fun bookCount(count: Int) = if (count == 1) "ספר אחד" else "$count ספרים"
 
-@Composable private fun LibraryViewButton(icon: ImageVector, title: String, active: Boolean, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.semantics { selected = active; contentDescription = title },
-        colors = IconButtonDefaults.iconButtonColors(containerColor = if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-            contentColor = if (active) Ink else Quiet)) { Icon(icon, null) }
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun LibraryFiltersDialog(status: String, format: String, shelf: String, shelves: List<String>,
+    onStatus: (String) -> Unit, onFormat: (String) -> Unit, onShelf: (String) -> Unit, onClear: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("סינון הספרייה") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text("מצב קריאה", style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                (listOf("כל המצבים") + ReadingStatus.entries.map(::statusLabel)).forEach { name ->
+                    LibraryFilter(name, status == name) { onStatus(name) }
+                }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+            Text("פורמט", style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                (listOf("כל הפורמטים") + BookFormat.entries.map { it.name }).forEach { name ->
+                    LibraryFilter(name, format == name) { onFormat(name) }
+                }
+            }
+            if (shelves.isNotEmpty()) {
+                HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                Text("מדף", style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    (listOf("כל המדפים") + shelves).forEach { name -> LibraryFilter(name, shelf == name) { onShelf(name) } }
+                }
+            }
+        }
+    }, confirmButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("סיום") } },
+        dismissButton = { TextButton(onClick = onClear, modifier = Modifier.heightIn(min = 48.dp)) { Text("ניקוי סינון") } })
 }
 
 @Composable private fun LibraryFolderBreadcrumbs(current: LibraryFolder?, folders: List<LibraryFolder>, onNavigate: (String?) -> Unit) {
@@ -341,7 +404,7 @@ private fun bookCount(count: Int) = if (count == 1) "ספר אחד" else "$count
 }
 
 @Composable private fun LibraryFilter(title: String, selected: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
-    Column(Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 8.dp),
+    Column(Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             icon?.let { Icon(it, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)) }
