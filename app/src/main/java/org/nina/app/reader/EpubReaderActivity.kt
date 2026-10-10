@@ -221,9 +221,12 @@ class EpubReaderActivity : TrackedReaderActivity() {
         return true
     }
 
+    override fun openSavedLocator(locator: String) {
+        decodeLocator(locator)?.let { activity(); navigator?.go(it, animated = false) }
+    }
+
     override fun showReaderMenu() {
         showReaderSheet(book?.title ?: "EPUB", navigation = { dismiss ->
-            ReaderMenuHeader(dismiss)
             val current by navigator!!.currentLocator.collectAsStateWithLifecycle()
             val positions = menuPositions
             val index = current.locations.position ?: positions.withIndex().minByOrNull { (i, locator) ->
@@ -231,30 +234,32 @@ class EpubReaderActivity : TrackedReaderActivity() {
             }?.let { it.index + 1 } ?: 1
             ReaderJumpControl(index, positions.size, "מיקום", onPreviewJump = ::jumpToPosition,
                 onConfirmedJump = { dismiss(); jumpToPosition(it) }, enabled = positions.isNotEmpty())
-            ReaderPrimaryTools(dismiss, ::searchDialog, ::contentsDialog)
+            ReaderPrimaryTools(dismiss, ::searchDialog, if (publication?.tableOfContents?.isNotEmpty() == true) ::contentsDialog else null)
         }) { dismiss ->
-            readerAppearance(dismiss)
-            ReaderSecondaryTools(dismiss, ::displaySettings)
+            readerAppearance()
+            ReaderSecondaryTools(::displaySettings)
         }
     }
 
     private fun displaySettings() {
-        showReaderSheet("תצוגת הספר") { dismiss -> readerPreferencesTools(dismiss) }
+        showReaderSheet("מראה הטקסט", "הגדרות משותפות לכל ספרי הטקסט") {
+            readerAppearance()
+            readerPreferencesTools()
+        }
     }
 
     @Composable
-    private fun readerAppearance(dismiss: () -> Unit) {
+    private fun readerAppearance() {
         val s by repository.settings.collectAsStateWithLifecycle()
         fun resize(delta: Int) { lifecycleScope.launch { preferencesMutex.withLock {
             val current = repository.snapshot().settings
             repository.updateSettings(current.copy(fontSizeSp = (current.fontSizeSp + delta).coerceIn(12f, 60f)))
         } } }
         ReaderTextAppearance(FontCatalog.resolve(s.fontFamily).label, s.fontSizeSp.roundToInt(), chooseFont = {
-            dismiss()
-            AlertDialog.Builder(this@EpubReaderActivity).setTitle("גופן הקריאה")
-                .setItems(FontCatalog.choices.map { it.label }.toTypedArray()) { _, i -> lifecycleScope.launch {
-                    preferencesMutex.withLock { repository.updateSettings(repository.snapshot().settings.copy(fontFamily = FontCatalog.choices[i].id)) }
-                } }.show()
+            showReaderChoices("גופן הקריאה", FontCatalog.choices.map { it.label },
+                FontCatalog.choices.indexOfFirst { it.id == s.fontFamily }) { i -> lifecycleScope.launch {
+                preferencesMutex.withLock { repository.updateSettings(repository.snapshot().settings.copy(fontFamily = FontCatalog.choices[i].id)) }
+            } }
         }, decrease = { resize(-2) }, increase = { resize(2) },
             enabled = publication?.metadata?.layout != org.readium.r2.shared.publication.Layout.FIXED)
     }
@@ -266,47 +271,44 @@ class EpubReaderActivity : TrackedReaderActivity() {
     }
 
     private fun directionDialog() {
-        AlertDialog.Builder(this).setTitle("כיוון הספר").setItems(arrayOf("לפי הספר", "מימין לשמאל", "משמאל לימין")) { _, index ->
+        showReaderChoices("כיוון הטקסט בספר הזה", listOf("לפי הספר", "מימין לשמאל", "משמאל לימין"),
+            listOf("auto", "rtl", "ltr").indexOf(book?.direction)) { index ->
             lifecycleScope.launch {
                 val old = repository.book(bookId) ?: book ?: return@launch
                 book = old.copy(direction = listOf("auto", "rtl", "ltr")[index]); repository.updateBook(book!!)
                 navigator?.submitPreferences(preferences(repository.settings.value))
             }
-        }.show()
+        }
     }
 
     @Composable
-    private fun readerPreferencesTools(dismiss: () -> Unit) {
+    private fun readerPreferencesTools() {
         val s by repository.settings.collectAsStateWithLifecycle()
         val reflowable = publication?.metadata?.layout != org.readium.r2.shared.publication.Layout.FIXED
         fun save(change: (ReaderSettings) -> ReaderSettings) { lifecycleScope.launch { preferencesMutex.withLock { repository.updateSettings(change(repository.snapshot().settings)) } } }
+        if (!reflowable) androidx.compose.material3.Text("הספר בעל פריסה קבועה; אפשרויות הטקסט אינן זמינות",
+            Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
         listOf(
-            ReaderTool("גופן", Icons.Outlined.FontDownload, {
-                dismiss()
-                AlertDialog.Builder(this@EpubReaderActivity).setTitle("גופן הקריאה").setItems(FontCatalog.choices.map { it.label }.toTypedArray()) { _, i -> save { it.copy(fontFamily = FontCatalog.choices[i].id) } }.show()
-            }, "גופן", enabled = reflowable),
-            ReaderTool("קטן", Icons.Outlined.TextDecrease, { save { it.copy(fontSizeSp = (it.fontSizeSp - 2).coerceAtLeast(12f)) } }, "הקטנת הטקסט", enabled = reflowable && s.fontSizeSp > 12f),
-            ReaderTool("גדול", Icons.Outlined.TextIncrease, { save { it.copy(fontSizeSp = (it.fontSizeSp + 2).coerceAtMost(60f)) } }, "הגדלת הטקסט", enabled = reflowable && s.fontSizeSp < 60f),
-            ReaderTool("משקל", Icons.Outlined.Contrast, {
-                dismiss(); showReaderSlider("משקל הטקסט", s.fontWeight.toFloat(), 300f..700f, steps = 7,
-                    format = { FontCatalog.weightLabel(it.roundToInt()) }) { weight -> save { it.copy(fontWeight = weight.roundToInt()) } }
-            }, "משקל הטקסט", enabled = reflowable),
-            ReaderTool(if (s.continuousScroll) "דפדוף" else "גלילה", Icons.Outlined.SwapVert, { save { it.copy(continuousScroll = !it.continuousScroll) } }, "החלפת גלילה ודפדוף"),
-            ReaderTool("שורות", Icons.Outlined.FormatLineSpacing, {
-                dismiss(); showReaderSlider("ריווח שורות", s.lineHeight, 1f..3f, steps = 19,
+            ReaderTool("משקל הטקסט", Icons.Outlined.Contrast, {
+                showReaderSlider("משקל הטקסט", s.fontWeight.toFloat(), 100f..900f, steps = 15,
+                    format = { "${FontCatalog.weightLabel(it.roundToInt())} · ${it.roundToInt()}" }) { weight -> save { it.copy(fontWeight = weight.roundToInt()) } }
+            }, enabled = reflowable),
+            ReaderTool(if (s.continuousScroll) "מצב קריאה: גלילה" else "מצב קריאה: דפדוף", Icons.Outlined.SwapVert,
+                { save { it.copy(continuousScroll = !it.continuousScroll) } }, "החלפת גלילה ודפדוף"),
+            ReaderTool("ריווח שורות", Icons.Outlined.FormatLineSpacing, {
+                showReaderSlider("ריווח שורות", s.lineHeight, 1f..3f, steps = 19,
                     format = { String.format(java.util.Locale.ROOT, "%.1f", it) }) { lineHeight -> save { it.copy(lineHeight = lineHeight) } }
-            }, "ריווח שורות", enabled = reflowable),
+            }, enabled = reflowable),
             ReaderTool("שוליים", Icons.Outlined.SpaceBar, {
-                dismiss(); showReaderSlider("רוחב השוליים", s.marginsDp.toFloat(), 0f..60f, steps = 29) { margins -> save { it.copy(marginsDp = margins.roundToInt()) } }
-            }, "שוליים", enabled = reflowable),
-            ReaderTool("יישור", Icons.Outlined.FormatAlignJustify, {
-                dismiss(); AlertDialog.Builder(this@EpubReaderActivity).setTitle("יישור הטקסט").setItems(arrayOf("תחילת שורה", "לשני הצדדים", "מרכז")) { _, i -> save { it.copy(alignment = listOf("start", "justify", "center")[i]) } }.show()
-            }, "יישור הטקסט", enabled = reflowable),
-            ReaderTool("כיוון", Icons.Outlined.SwapHoriz, { dismiss(); directionDialog() }, "כיוון הספר"),
-            ReaderTool("כפתורים", Icons.Outlined.TouchApp, { dismiss(); inputSettings() }, "כפתורים ואזורי הקשה")
-        ).filterNot { it.label in listOf("גופן", "קטן", "גדול", "כפתורים") }.forEach { tool ->
-            ReaderAction(tool.description, tool.icon, tool.onClick, enabled = tool.enabled)
-        }
+                showReaderSlider("רוחב השוליים", s.marginsDp.toFloat(), 0f..60f, steps = 29) { margins -> save { it.copy(marginsDp = margins.roundToInt()) } }
+            }, enabled = reflowable),
+            ReaderTool("יישור הטקסט", Icons.Outlined.FormatAlignJustify, {
+                showReaderChoices("יישור הטקסט", listOf("תחילת שורה", "לשני הצדדים", "מרכז"),
+                    listOf("start", "justify", "center").indexOf(s.alignment)) { i -> save { it.copy(alignment = listOf("start", "justify", "center")[i]) } }
+            }, enabled = reflowable)
+        ).forEach { tool -> ReaderAction(tool.label, tool.icon, tool.onClick, enabled = tool.enabled) }
+        androidx.compose.material3.HorizontalDivider()
+        ReaderAction("כיוון הטקסט בספר הזה", Icons.Outlined.SwapHoriz, ::directionDialog, subtitle = "חל על הספר הנוכחי בלבד")
     }
 
     private fun contentsDialog() {

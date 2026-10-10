@@ -176,11 +176,12 @@ class TextReaderActivity : TrackedReaderActivity() {
     }
     override fun returnFromNavigation(): Boolean = history.removeLastOrNull()?.let { goTo(it, false); true } ?: false
 
+    override fun openSavedLocator(locator: String) = goTo(locator)
+
     override fun showReaderMenu() {
         val navigationOrigin = currentLocator
         showReaderSheet(book?.title ?: "קריאה", "${(progression * 100).roundToInt()}% מהספר",
             navigation = { dismiss ->
-                ReaderMenuHeader(dismiss)
                 ReaderJumpControl(current = (progression * 100).roundToInt(), total = 100, label = "אחוז",
                     onPreviewJump = { jumpToProgress(it, remember = false) },
                     onConfirmedJump = { percent ->
@@ -188,24 +189,26 @@ class TextReaderActivity : TrackedReaderActivity() {
                         if (navigationOrigin.isNotBlank()) history.addLast(navigationOrigin)
                         jumpToProgress(percent, remember = false)
                     }, enabled = pageLoaded && domText.isNotEmpty(), min = 0)
-                ReaderPrimaryTools(dismiss, ::searchDialog, ::contentsDialog)
+                ReaderPrimaryTools(dismiss, ::searchDialog, if (document?.headings?.isNotEmpty() == true) ::contentsDialog else null)
             }) { dismiss ->
-            readerAppearance(dismiss)
-            ReaderSecondaryTools(dismiss, ::displaySettings)
+            readerAppearance()
+            ReaderSecondaryTools(::displaySettings)
         }
     }
 
     private fun displaySettings() {
-        showReaderSheet("תצוגת הספר") { dismiss -> readerTools(dismiss) }
+        showReaderSheet("מראה הטקסט", "הגדרות משותפות לכל ספרי הטקסט") {
+            readerAppearance()
+            readerTools()
+        }
     }
 
     @Composable
-    private fun readerAppearance(dismiss: () -> Unit) {
+    private fun readerAppearance() {
         val s by repository.settings.collectAsStateWithLifecycle()
         org.nina.app.reader.ReaderTextAppearance(FontCatalog.resolve(s.fontFamily).label, s.fontSizeSp.roundToInt(), chooseFont = {
-            dismiss()
-            AlertDialog.Builder(this@TextReaderActivity).setTitle("גופן הקריאה")
-                .setItems(FontCatalog.choices.map { it.label }.toTypedArray()) { _, i -> update { it.copy(fontFamily = FontCatalog.choices[i].id) } }.show()
+            showReaderChoices("גופן הקריאה", FontCatalog.choices.map { it.label },
+                FontCatalog.choices.indexOfFirst { it.id == s.fontFamily }) { i -> update { it.copy(fontFamily = FontCatalog.choices[i].id) } }
         }, decrease = { update { it.copy(fontSizeSp = (it.fontSizeSp - 2).coerceAtLeast(12f)) } },
             increase = { update { it.copy(fontSizeSp = (it.fontSizeSp + 2).coerceAtMost(60f)) } })
     }
@@ -240,42 +243,34 @@ class TextReaderActivity : TrackedReaderActivity() {
     }
 
     @Composable
-    private fun readerTools(dismiss: () -> Unit) {
+    private fun readerTools() {
         val s by repository.settings.collectAsStateWithLifecycle()
-        buildList {
-            add(ReaderTool("גופן", Icons.Outlined.FontDownload, {
-                dismiss(); AlertDialog.Builder(this@TextReaderActivity).setTitle("גופן הקריאה").setItems(FontCatalog.choices.map { it.label }.toTypedArray()) { _, i -> update { it.copy(fontFamily = FontCatalog.choices[i].id) } }.show()
-            }, description = "גופן"))
-            add(ReaderTool("קטן", Icons.Outlined.TextDecrease, {
-                update { it.copy(fontSizeSp = (it.fontSizeSp - 2).coerceAtLeast(12f)) }
-            }, description = "הקטנת הטקסט", enabled = s.fontSizeSp > 12f))
-            add(ReaderTool("גדול", Icons.Outlined.TextIncrease, {
-                update { it.copy(fontSizeSp = (it.fontSizeSp + 2).coerceAtMost(60f)) }
-            }, description = "הגדלת הטקסט", enabled = s.fontSizeSp < 60f))
-            add(ReaderTool("משקל", Icons.Outlined.Contrast, {
-                dismiss(); showReaderSlider("משקל הטקסט", s.fontWeight.toFloat(), 300f..700f, steps = 7,
-                    format = { FontCatalog.weightLabel(it.roundToInt()) }) { value -> update { it.copy(fontWeight = value.roundToInt()) } }
-            }, description = "משקל הטקסט"))
-            add(ReaderTool("שורות", Icons.Outlined.FormatLineSpacing, {
-                dismiss(); showReaderSlider("ריווח שורות", s.lineHeight, 1.2f..2.4f, steps = 11,
+        listOf(
+            ReaderTool("משקל הטקסט", Icons.Outlined.Contrast, {
+                showReaderSlider("משקל הטקסט", s.fontWeight.toFloat(), 100f..900f, steps = 15,
+                    format = { "${FontCatalog.weightLabel(it.roundToInt())} · ${it.roundToInt()}" }) { value -> update { it.copy(fontWeight = value.roundToInt()) } }
+            }),
+            ReaderTool("ריווח שורות", Icons.Outlined.FormatLineSpacing, {
+                showReaderSlider("ריווח שורות", s.lineHeight, 1f..3f, steps = 19,
                     format = { String.format(java.util.Locale.ROOT, "%.1f", it) }) { value -> update { it.copy(lineHeight = value) } }
-            }, description = "ריווח שורות"))
-            add(ReaderTool("שוליים", Icons.Outlined.SpaceBar, {
-                dismiss(); showReaderSlider("רוחב השוליים", s.marginsDp.toFloat(), 8f..48f, steps = 19) { value -> update { it.copy(marginsDp = value.roundToInt()) } }
-            }, description = "שוליים"))
-            add(ReaderTool("יישור", Icons.Outlined.FormatAlignJustify, {
-                dismiss(); AlertDialog.Builder(this@TextReaderActivity).setTitle("יישור הטקסט").setItems(arrayOf("לפי הכיוון", "יישור מלא", "מרכז")) { _, i -> update { it.copy(alignment = listOf("start", "justify", "center")[i]) } }.show()
-            }, description = "יישור הטקסט"))
-            add(ReaderTool("כיוון", Icons.Outlined.SwapHoriz, {
-                dismiss(); AlertDialog.Builder(this@TextReaderActivity).setTitle("כיוון הטקסט").setItems(arrayOf("לפי התוכן", "עברית RTL", "אנגלית LTR")) { _, i -> lifecycleScope.launch {
-                    book?.let { old -> book = old.copy(direction = listOf("auto", "rtl", "ltr")[i]); repository.updateBook(book!!); initialLocator = currentLocator; displayDocument() }
-                } }.show()
-            }, description = "כיוון הטקסט"))
-            add(ReaderTool("כפתורים", Icons.Outlined.TouchApp, { dismiss(); inputSettings() }, description = "כפתורים ואזורי הקשה"))
-            if (book?.format == BookFormat.TXT) add(ReaderTool("קידוד", Icons.Outlined.Code, { dismiss(); encodingDialog() }, description = "קידוד הטקסט"))
-        }.filterNot { it.label in listOf("גופן", "קטן", "גדול", "כפתורים") }.forEach { tool ->
-            org.nina.app.reader.ReaderAction(tool.description, tool.icon, tool.onClick, enabled = tool.enabled)
-        }
+            }),
+            ReaderTool("שוליים", Icons.Outlined.SpaceBar, {
+                showReaderSlider("רוחב השוליים", s.marginsDp.toFloat(), 0f..60f, steps = 29) { value -> update { it.copy(marginsDp = value.roundToInt()) } }
+            }),
+            ReaderTool("יישור הטקסט", Icons.Outlined.FormatAlignJustify, {
+                showReaderChoices("יישור הטקסט", listOf("לפי הכיוון", "יישור מלא", "מרכז"),
+                    listOf("start", "justify", "center").indexOf(s.alignment)) { i -> update { it.copy(alignment = listOf("start", "justify", "center")[i]) } }
+            })
+        ).forEach { tool -> org.nina.app.reader.ReaderAction(tool.label, tool.icon, tool.onClick) }
+        androidx.compose.material3.HorizontalDivider()
+        org.nina.app.reader.ReaderAction("כיוון הטקסט בספר הזה", Icons.Outlined.SwapHoriz, {
+            showReaderChoices("כיוון הטקסט בספר הזה", listOf("לפי התוכן", "עברית RTL", "אנגלית LTR"),
+                listOf("auto", "rtl", "ltr").indexOf(book?.direction)) { i -> lifecycleScope.launch {
+                book?.let { old -> book = old.copy(direction = listOf("auto", "rtl", "ltr")[i]); repository.updateBook(book!!); initialLocator = currentLocator; displayDocument() }
+            } }
+        }, subtitle = "חל על הספר הנוכחי בלבד")
+        if (book?.format == BookFormat.TXT) org.nina.app.reader.ReaderAction("קידוד הטקסט", Icons.Outlined.Code,
+            ::encodingDialog, subtitle = "חל על הקובץ הנוכחי בלבד")
     }
     private fun update(transform: (ReaderSettings) -> ReaderSettings) { lifecycleScope.launch {
         settingsUpdates.withLock {
@@ -286,7 +281,13 @@ class TextReaderActivity : TrackedReaderActivity() {
             displayDocument(next)
         }
     } }
-    private fun encodingDialog() { val encodings = arrayOf("UTF-8", "windows-1255", "ISO-8859-8", "UTF-16LE", "UTF-16BE"); AlertDialog.Builder(this).setTitle("קידוד הקובץ").setItems(encodings) { _, i -> encoding = encodings[i]; lifecycleScope.launch { runCatching { loadDocument() }.onFailure { showError(it) } } }.show() }
+    private fun encodingDialog() {
+        val encodings = listOf("UTF-8", "windows-1255", "ISO-8859-8", "UTF-16LE", "UTF-16BE")
+        showReaderChoices("קידוד הקובץ", encodings, encodings.indexOf(encoding)) { i ->
+            encoding = encodings[i]
+            lifecycleScope.launch { runCatching { loadDocument() }.onFailure { showError(it) } }
+        }
+    }
 
     private val selectionCallback = object : ActionMode.Callback {
         override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean { listOf("העתקה", "הדגשה", "הערה", "שיתוף", "פתיחה באפליקציה").forEachIndexed { i, text -> menu.add(0, 8000 + i, i, text) }; return true }

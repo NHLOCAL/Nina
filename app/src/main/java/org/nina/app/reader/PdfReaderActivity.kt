@@ -126,33 +126,38 @@ class PdfReaderActivity : TrackedReaderActivity() {
         restoreView(previous); renderCurrentPage(); return true
     }
 
+    override fun openSavedLocator(locator: String) {
+        if (locator.isBlank()) return
+        activity()
+        history.addLast(viewPosition())
+        restoreView(locator)
+        renderCurrentPage()
+    }
+
     override fun showReaderMenu() {
         if (!::pageView.isInitialized) return
         var menuPage by mutableIntStateOf(page + 1)
         showReaderSheet(book?.title ?: "PDF", navigation = { dismiss ->
-            ReaderMenuHeader(dismiss)
             ReaderJumpControl(menuPage, engine.pageCount, "עמוד",
                 onPreviewJump = { menuPage = it; goToPage(it - 1) },
                 onConfirmedJump = { dismiss(); goToPage(it - 1) })
             ReaderPrimaryTools(dismiss, ::searchDialog)
         }) { dismiss ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    ReaderTool("חיתוך", Icons.Outlined.Crop, { dismiss(); cropDialog() }, "חיתוך שוליים"),
-                    ReaderTool("עמוד", Icons.Outlined.FitScreen, { pageView.zoom = 1f; pageView.panX = 0f; pageView.panY = 0f; renderCurrentPage() }, "התאמה לעמוד"),
-                    ReaderTool("רוחב", Icons.Outlined.WidthFull, { fitWidth() }, "התאמה לרוחב")
-                ).forEach { tool ->
-                    ReaderQuickAction(tool.label, tool.icon, tool.onClick, Modifier.weight(1f).semantics { contentDescription = tool.description })
-                }
-            }
-            ReaderSecondaryTools(dismiss, ::displaySettings)
+            ReaderToolRows(listOf(
+                ReaderTool("התאמה לעמוד", Icons.Outlined.FitScreen, {
+                    pageView.zoom = 1f; pageView.panX = 0f; pageView.panY = 0f; renderCurrentPage()
+                }),
+                ReaderTool("התאמה לרוחב", Icons.Outlined.WidthFull, ::fitWidth)
+            ))
+            ReaderSecondaryTools(::displaySettings, "תצוגת PDF")
         }
     }
 
     private fun displaySettings() {
-        showReaderSheet("תצוגת הספר") { dismiss ->
+        showReaderSheet("תצוגת PDF", "הגדרות תצוגה לספר הנוכחי") {
+            ReaderAction("חיתוך שוליים", Icons.Outlined.Crop, ::cropDialog)
             ReaderAction("סיבוב 90 מעלות", Icons.Outlined.Rotate90DegreesCcw, { pageView.rotation = (pageView.rotation + 90) % 360; renderCurrentPage() })
-            ReaderAction("ניגודיות", Icons.Outlined.Contrast, { dismiss(); showReaderSlider("ניגודיות", pageView.contrast, 0.5f..2.5f,
+            ReaderAction("ניגודיות", Icons.Outlined.Contrast, { showReaderSlider("ניגודיות", pageView.contrast, 0.5f..2.5f,
                 format = { "${(it * 100).roundToInt()}%" }) { pageView.contrast = it; pageView.invalidate(); saveViewPosition() } })
         }
     }
@@ -175,8 +180,8 @@ class PdfReaderActivity : TrackedReaderActivity() {
     private fun cropDialog() {
         val image = pageView.image?.bitmap?.asImageBitmap()
         var crop by mutableStateOf(RectF(pageView.crop))
-        showReaderSheet("חיתוך שוליים", "התאימו את המסגרת, ואז החילו על הספר", footer = { dismiss ->
-            Button(onClick = { dismiss(); autoCrop = false; pageView.crop = crop; renderCurrentPage() },
+        showReaderSheet("חיתוך שוליים", "התאימו את המסגרת, ואז החילו על הספר", footer = {
+            Button(onClick = { autoCrop = false; pageView.crop = crop; renderCurrentPage(); backReaderSheet() },
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) { Text("החלת החיתוך") }
         }) { dismiss ->
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -197,7 +202,7 @@ class PdfReaderActivity : TrackedReaderActivity() {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { crop = RectF(0f, 0f, 1f, 1f) }, Modifier.weight(1f)) { Text("איפוס") }
                     OutlinedButton(onClick = { crop = RectF(0.05f, 0.05f, 0.95f, 0.95f) }, Modifier.weight(1f)) { Text("5%") }
-                    OutlinedButton(onClick = { dismiss(); autoCrop = true; renderCurrentPage() }, Modifier.weight(1f)) { Text("אוטומטי") }
+                    OutlinedButton(onClick = { autoCrop = true; renderCurrentPage(); backReaderSheet() }, Modifier.weight(1f)) { Text("אוטומטי") }
                 }
                 listOf("שמאל", "למעלה", "ימין", "למטה").forEachIndexed { index, label ->
                     val amount = when (index) { 0 -> crop.left; 1 -> crop.top; 2 -> 1 - crop.right; else -> 1 - crop.bottom }
