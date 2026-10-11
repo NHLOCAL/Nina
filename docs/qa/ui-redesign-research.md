@@ -12,11 +12,14 @@ This record describes research applied to the current compact revision after fee
 | [Kindle text display](https://digprjsurvey.amazon.com/csad/help/node/T5Y94BzSCGwm0vd75W) | Appearance options have separate font and layout groups; size and weight support both sliders and plus/minus controls | Give precise changes a direct button alternative and separate frequent controls from secondary adjustments |
 | [KOReader user guide](https://koreader.rocks/user_guide/) | General tools and document formatting occupy distinct menus; predominantly black-and-white UI avoids the flashing and ghosting associated with gradients and gray shades | Use clear grouping, strong outlines and explicit selected states; avoid decorative motion |
 | [BOOX NeoReader floating toolbar](https://booxsupport.zendesk.com/hc/en-us/articles/10701491126548-Floating-Toolbar) | Center tap opens the main menu; a customizable toolbar provides quick access to functions | Keep common reading actions directly reachable in Nina's menu without adding another persistent toolbar |
+| [Adobe Acrobat for Android crop](https://helpx.adobe.com/acrobat/mobile/organize-pdfs/crop-pages.html) | Direct selection handles on the PDF; Reset undoes crop settings and Save confirms them | Full-page frame and rectangular handles, explicit Reset/Cancel/Apply, and view settings staged until Apply |
 | [ReadEra](https://readera.org/) | Reading progress and page navigation accompany quick access to contents, bookmarks, quotations and notes | Keep location visible and make saved reading material easy to browse |
 | [Android Compose accessibility defaults](https://developer.android.com/develop/ui/compose/accessibility/api-defaults) | Interactive targets are at least 48dp; selection can belong to the whole row through selectable/toggleable, with the child control's callback null | Make choice rows one semantic interaction with a visible selected state |
 | [Android scalable content](https://developer.android.com/develop/ui/compose/accessibility/scalable-content) | Reflow avoids two-dimensional panning; non-gesture alternatives and tests at different scales remain necessary | Reflow dense controls and allow taller panels at large text sizes and short screen heights |
 
 These sources establish interaction patterns, not proof that another reader's complete interface suits Hebrew or Nina's target hardware. The implementation choices below are our application of those patterns.
+
+The Adobe precedent concerns interaction only: its document-editing and subscription product differs from Nina's reader-view cropping. Nina stores a view setting and leaves the source PDF unchanged. Validation evidence is recorded separately in the verification document.
 
 ## Library and component decision
 
@@ -38,7 +41,7 @@ Paths below are relative to `app/src/main/java/org/nina/app/`.
 | [TextReaderActivity.kt](../../app/src/main/java/org/nina/app/TextReaderActivity.kt), [reader/EpubReaderActivity.kt](../../app/src/main/java/org/nina/app/reader/EpubReaderActivity.kt), [ui/UtilityScreens.kt](../../app/src/main/java/org/nina/app/ui/UtilityScreens.kt) | Reuse the same appearance controls in reflowable readers and Settings |
 | [reader/ReaderSheets.kt](../../app/src/main/java/org/nina/app/reader/ReaderSheets.kt) | Flat 48 dp action rows; radio choices; flat location rail with on-demand underlined exact entry; narrow/large-text reflow and fixed return header |
 | [reader/TrackedReaderActivity.kt](../../app/src/main/java/org/nina/app/reader/TrackedReaderActivity.kt) | Wrap-content panels with adaptive maximum height, nested Back behavior, text Apply/Cancel actions, saved-mark filters and grouped input settings |
-| [reader/PdfReaderActivity.kt](../../app/src/main/java/org/nina/app/reader/PdfReaderActivity.kt) | Flat PDF actions, selected fit state, crop/contrast previews capped at 120 dp (96 dp on short screens), flat rails and explicit application |
+| [reader/PdfReaderActivity.kt](../../app/src/main/java/org/nina/app/reader/PdfReaderActivity.kt), [reader/PdfPageView.kt](../../app/src/main/java/org/nina/app/reader/PdfPageView.kt), [reader/PdfCropToolbar.kt](../../app/src/main/java/org/nina/app/reader/PdfCropToolbar.kt) | Crop directly on the reading page with eight rectangular handles and a compact toolbar; separate draft, explicit Apply/Cancel and rotation-aware drag; contrast retains a 120 dp preview (96 dp on short screens) and the shared flat rail |
 | [ui/ReaderInputSettings.kt](../../app/src/main/java/org/nina/app/ui/ReaderInputSettings.kt) | Hardware-button and refresh-mode choices reuse the shared selection dialog |
 
 ## Installed skill provenance

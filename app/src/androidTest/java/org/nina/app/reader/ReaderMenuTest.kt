@@ -226,7 +226,7 @@ class ReaderMenuTest {
         return file
     }
 
-    @Test fun pdfMenuKeepsPageVisibleValidatesJumpAndAppliesVisualCrop() {
+    @Test fun pdfMenuKeepsPageVisibleValidatesJumpAndOpensFullPageCrop() {
         withPdf(fixture("hebrew-blank-cover.pdf"), deleteFile = true) { book, scenario ->
             openMenu(scenario)
             assertDirectControls("מעבר לעמוד")
@@ -259,20 +259,18 @@ class ReaderMenuTest {
             awaitPdfPage(book, 0)
             compose.onNodeWithContentDescription("אפשרויות תצוגה").performScrollTo().performClick()
             compose.onNodeWithText("חיתוך שוליים").performScrollTo().performClick()
-            compose.onNodeWithText("5%").performScrollTo().performClick()
+            compose.onNodeWithContentDescription("סגירה וחזרה לקריאה").assertDoesNotExist()
+            scenario.onActivity { activity ->
+                val view = children(activity.window.decorView).filterIsInstance<PdfPageView>().first()
+                assertTrue("Crop must edit the actual reading page", view.isCropEditing)
+                assertNotNull(view.cropPageBounds())
+                assertEquals(RectF(0f, 0f, 1f, 1f), view.crop)
+            }
             compose.onNodeWithText("החלת החיתוך").assertIsDisplayed().performClick()
             scenario.onActivity { activity ->
                 val view = children(activity.window.decorView).filterIsInstance<PdfPageView>().first()
-                assertEquals(RectF(0.05f, 0.05f, 0.95f, 0.95f), view.crop)
-            }
-            openMenu(scenario)
-            compose.onNodeWithContentDescription("אפשרויות תצוגה").performScrollTo().performClick()
-            compose.onNodeWithText("חיתוך שוליים").performScrollTo().performClick()
-            compose.onNodeWithText("איפוס").performScrollTo().performClick()
-            compose.onNodeWithContentDescription("סגירה וחזרה לקריאה").performClick()
-            scenario.onActivity { activity ->
-                val view = children(activity.window.decorView).filterIsInstance<PdfPageView>().first()
-                assertEquals("Dismissed crop changes must not alter the document", RectF(0.05f, 0.05f, 0.95f, 0.95f), view.crop)
+                assertFalse(view.isCropEditing)
+                assertEquals(RectF(0f, 0f, 1f, 1f), view.crop)
             }
         }
     }
@@ -304,7 +302,7 @@ class ReaderMenuTest {
         }
     }
 
-    @Test fun pdfAppearanceApplyAndCancelReturnToParentPanel() {
+    @Test fun pdfContrastReturnsToParentAndCropBackReturnsToReader() {
         withPdf(fixture("hebrew-blank-cover.pdf"), deleteFile = true) { book, scenario ->
             openMenu(scenario)
             compose.onNodeWithContentDescription("אפשרויות תצוגה").performScrollTo().performClick()
@@ -319,14 +317,13 @@ class ReaderMenuTest {
             androidx.test.espresso.Espresso.pressBack()
             compose.onNodeWithText("תצוגת PDF").assertIsDisplayed()
             compose.onNodeWithText("חיתוך שוליים").performScrollTo().performClick()
-            compose.onNodeWithText("5%").performScrollTo().performClick()
-            compose.onNodeWithContentDescription("חזרה בתפריט").performClick()
+            androidx.test.espresso.Espresso.pressBack()
             scenario.onActivity { activity ->
                 val view = children(activity.window.decorView).filterIsInstance<PdfPageView>().first()
+                assertFalse("Back exits the full-page editor", view.isCropEditing)
                 assertEquals("Back cancels staged crop", RectF(0f, 0f, 1f, 1f), view.crop)
             }
-            compose.onNodeWithText("תצוגת PDF").assertIsDisplayed()
-            compose.onNodeWithContentDescription("חזרה בתפריט").performClick()
+            openMenu(scenario)
             compose.onNodeWithText(book.title).assertIsDisplayed()
             compose.onNodeWithContentDescription("סגירה וחזרה לקריאה").performClick()
         }

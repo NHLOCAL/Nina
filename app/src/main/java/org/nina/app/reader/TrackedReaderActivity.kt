@@ -90,7 +90,11 @@ abstract class TrackedReaderActivity : FragmentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, true)
         val originalCallback = window.callback
         window.callback = object : Window.Callback by originalCallback {
-            override fun dispatchKeyEvent(event: KeyEvent): Boolean = handleReaderKeyEvent(event) || originalCallback.dispatchKeyEvent(event)
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean = when (interceptReaderKeyEvent(event)) {
+                true -> true
+                false -> originalCallback.dispatchKeyEvent(event)
+                null -> handleReaderKeyEvent(event) || originalCallback.dispatchKeyEvent(event)
+            }
         }
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -153,6 +157,8 @@ abstract class TrackedReaderActivity : FragmentActivity() {
     protected abstract fun showReaderMenu()
     protected abstract fun openSavedLocator(locator: String)
     protected open fun returnFromNavigation(): Boolean = false
+    /** null uses reading bindings; false lets a temporary editor receive ordinary key input. */
+    protected open fun interceptReaderKeyEvent(event: KeyEvent): Boolean? = null
 
     protected fun activity() { pendingInteraction = true; tracker?.activity(progression) }
 

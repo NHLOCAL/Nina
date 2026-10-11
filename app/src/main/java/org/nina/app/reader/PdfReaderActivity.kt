@@ -4,6 +4,9 @@ import android.app.AlertDialog
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.RectF
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.View
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -18,10 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -41,6 +43,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.nina.core.AnnotationType
 import org.nina.app.ui.NinaSlider
+import org.nina.app.ui.NinaTheme
 
 class PdfReaderActivity : TrackedReaderActivity() {
     private lateinit var engine: PdfiumEngine
@@ -54,6 +57,35 @@ class PdfReaderActivity : TrackedReaderActivity() {
     private var pendingHit: PdfSearchHit? = null
     private var selectedFit by mutableStateOf<String?>("page")
     private var appearance by mutableStateOf(PdfAppearance())
+    private lateinit var cropToolbar: ComposeView
+    private var cropDraftState by mutableStateOf<RectF?>(null)
+    private var detectingCrop by mutableStateOf(false)
+    private var draftAutoCrop = false
+    private var cropSession = 0L
+    private var cropRevision = 0L
+    private var autoRequest = 0L
+    private var renderGeneration = 0L
+    private var autoCropJob: Job? = null
+    private var restoredCropEditor: CropEditorState? = null
+
+    private data class CropEditorState(val draft: RectF, val automatic: Boolean)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        savedInstanceState?.getFloatArray("pdfCropDraft")?.takeIf { it.size == 4 }?.let { values ->
+            if (values.all(Float::isFinite)) restoredCropEditor = CropEditorState(
+                RectF(values[0], values[1], values[2], values[3]), savedInstanceState.getBoolean("pdfCropDraftAuto"))
+        }
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        val state = cropDraftState?.let { CropEditorState(it, draftAutoCrop) } ?: restoredCropEditor
+        state?.let {
+            outState.putFloatArray("pdfCropDraft", floatArrayOf(it.draft.left, it.draft.top, it.draft.right, it.draft.bottom))
+            outState.putBoolean("pdfCropDraftAuto", it.automatic)
+        }
+        super.onSaveInstanceState(outState)
+    }
 
     private data class PdfAppearance(val rotation: Int = 0, val contrast: Float = 1f,
         val croppedPercent: Int = 0, val automaticCrop: Boolean = false)
@@ -72,9 +104,33 @@ class PdfReaderActivity : TrackedReaderActivity() {
                 selectedFit = if (zoom == 1f && panX == 0f && panY == 0f) "page" else null
                 activity(); saveViewPosition(); renderCurrentPage()
             }
+            onCropDraftChanged = { next ->
+                invalidateAutoCropDraft()
+                draftAutoCrop = false
+                cropDraftState = next
+                activity()
+            }
             contrast = repository.settings.value.contrast.coerceIn(0.5f, 2.5f)
         }
-        setContentView(pageView)
+        cropToolbar = ComposeView(this).apply {
+            visibility = View.GONE
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                NinaTheme {
+                    cropDraftState?.let { draft ->
+                        PdfCropToolbar(draft, pageView.rotation, detectingCrop,
+                            onApply = ::applyCropEditor, onCancel = ::cancelCropEditor,
+                            onReset = ::resetCropDraft, onAuto = ::detectCropDraft,
+                            onNudge = pageView::nudgeCropHandle)
+                    }
+                }
+            }
+        }
+        setContentView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(pageView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(cropToolbar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        })
         engine.open(uri)
         annotations = repository.snapshot().annotations.filter { it.bookId == bookId && !it.deleted && it.contentVersion == book?.contentVersion }
         restoreView(initialLocator)
@@ -110,17 +166,30 @@ class PdfReaderActivity : TrackedReaderActivity() {
 
     private fun saveViewPosition() = locationChanged(viewPosition(), (page + 1.0) / engine.pageCount.coerceAtLeast(1))
 
-    private fun renderCurrentPage() {
-        if (!::engine.isInitialized || engine.pageCount == 0 || isDestroyed) return
+    private fun renderCurrentPage(recalculateAutoCrop: Boolean = true) {
+        if (!::engine.isInitialized || engine.pageCount == 0 || isDestroyed || pageView.isCropEditing) return
         refreshAppearance()
+        val generation = ++renderGeneration
+        val requestedPage = page
+        val requestedWidth = pageView.width
+        val requestedZoom = pageView.zoom
+        val detectMargins = autoCrop && recalculateAutoCrop && restoredCropEditor == null
         renderJob?.cancel()
         pageView.clearSelection()
         renderJob = lifecycleScope.launch {
+            var unownedImage: PdfPageImage? = null
             try {
-                val image = engine.render(page, pageView.width, pageView.zoom)
-                if (autoCrop) pageView.crop = withContext(Dispatchers.Default) { whiteMargins(image.bitmap) }
+                // Record ownership before dispatching back to Main, including canceled renders.
+                val image = withContext(Dispatchers.IO) {
+                    engine.render(requestedPage, requestedWidth, requestedZoom).also { unownedImage = it }
+                }
+                if (generation != renderGeneration || requestedPage != page || isDestroyed) return@launch
+                val detected = if (detectMargins) withContext(Dispatchers.Default) { whiteMargins(image.bitmap) } else null
+                if (generation != renderGeneration || requestedPage != page || isDestroyed) return@launch
+                if (detected != null) pageView.crop = detected
                 refreshAppearance()
                 pageView.image = image
+                unownedImage = null
                 pageView.highlights = annotations.filter { it.type != AnnotationType.BOOKMARK }.flatMap { annotation ->
                     runCatching { JSONObject(annotation.locator) }.getOrNull()?.takeIf { it.optInt("page", -1) == page }
                         ?.optJSONArray("rectangles")?.let(::readRects).orEmpty()
@@ -130,13 +199,18 @@ class PdfReaderActivity : TrackedReaderActivity() {
                 pageView.invalidate()
                 saveViewPosition()
                 if (image.truncated) toast("עמוד גדול במיוחד: בחירת טקסט מוגבלת ל-100,000 תווים הראשונים")
+                restoredCropEditor?.let { restored ->
+                    restoredCropEditor = null
+                    beginCropEditor(restored.draft, restored.automatic)
+                }
             } catch (error: kotlinx.coroutines.CancellationException) { throw error }
             catch (error: Throwable) { showError(error) }
+            finally { unownedImage?.bitmap?.recycle() }
         }
     }
 
     override fun turnPage(forward: Boolean) {
-        if (!::engine.isInitialized || engine.pageCount == 0) return
+        if (!::engine.isInitialized || engine.pageCount == 0 || pageView.isCropEditing) return
         val next = (page + if (forward) 1 else -1).coerceIn(0, engine.pageCount - 1)
         if (next == page) return
         page = next; pageView.panX = 0f; pageView.panY = 0f
@@ -145,12 +219,13 @@ class PdfReaderActivity : TrackedReaderActivity() {
     }
 
     override fun returnFromNavigation(): Boolean {
+        if (::pageView.isInitialized && pageView.isCropEditing) { cancelCropEditor(); return true }
         val previous = history.removeLastOrNull() ?: return false
         restoreView(previous); renderCurrentPage(); return true
     }
 
     override fun openSavedLocator(locator: String) {
-        if (locator.isBlank()) return
+        if (locator.isBlank() || pageView.isCropEditing) return
         activity()
         history.addLast(viewPosition())
         restoreView(locator)
@@ -158,7 +233,7 @@ class PdfReaderActivity : TrackedReaderActivity() {
     }
 
     override fun showReaderMenu() {
-        if (!::pageView.isInitialized) return
+        if (!::pageView.isInitialized || pageView.isCropEditing) return
         var menuPage by mutableIntStateOf(page + 1)
         showReaderSheet(book?.title ?: "PDF", navigation = { dismiss ->
             ReaderJumpControl(menuPage, engine.pageCount, "עמוד",
@@ -178,9 +253,9 @@ class PdfReaderActivity : TrackedReaderActivity() {
     }
 
     private fun displaySettings() {
-        showReaderSheet("תצוגת PDF", "הגדרות תצוגה לספר הנוכחי") {
+        showReaderSheet("תצוגת PDF", "הגדרות תצוגה לספר הנוכחי") { dismiss ->
             val current = appearance
-            ReaderAction("חיתוך שוליים", Icons.Outlined.Crop, ::cropDialog, subtitle = when {
+            ReaderAction("חיתוך שוליים", Icons.Outlined.Crop, { dismiss(); cropDialog() }, subtitle = when {
                 current.automaticCrop -> "חיתוך אוטומטי · הוסרו ${current.croppedPercent}% משטח העמוד"
                 current.croppedPercent > 0 -> "הוסרו ${current.croppedPercent}% משטח העמוד"
                 else -> "ללא חיתוך · הקטנת השוליים הלבנים"
@@ -255,64 +330,101 @@ class PdfReaderActivity : TrackedReaderActivity() {
         }
     }
 
-    @OptIn(ExperimentalLayoutApi::class)
     private fun cropDialog() {
-        val preview = previewBitmap()
-        var crop by mutableStateOf(RectF(pageView.crop))
-        var manual by mutableStateOf(false)
-        showReaderSheet("חיתוך שוליים", "האזור במסגרת יישאר בתצוגה", footer = {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = {
-                    autoCrop = false
-                    selectedFit = if (pageView.zoom == 1f) "page" else null
-                    pageView.crop = crop
-                    renderCurrentPage()
-                    backReaderSheet()
-                }, Modifier.heightIn(min = 48.dp)) { Text("החלת החיתוך", fontWeight = FontWeight.SemiBold) }
-            }
-        }) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                pdfPreview(preview, crop = crop, description = "תצוגה מקדימה של חיתוך השוליים")
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { crop = RectF(0f, 0f, 1f, 1f) }, Modifier.heightIn(min = 48.dp)) { Text("איפוס") }
-                    TextButton(onClick = { crop = RectF(0.05f, 0.05f, 0.95f, 0.95f) }, Modifier.heightIn(min = 48.dp)) {
-                        Text("5%", modifier = Modifier.semantics { contentDescription = "חיתוך 5% מכל צד" })
-                    }
-                    TextButton(onClick = {
-                        autoCrop = true
-                        selectedFit = if (pageView.zoom == 1f) "page" else null
-                        renderCurrentPage()
-                        backReaderSheet()
-                    }, modifier = Modifier.heightIn(min = 48.dp)) { Text("חיתוך אוטומטי") }
+        beginCropEditor(RectF(pageView.crop), autoCrop)
+    }
+
+    private fun beginCropEditor(draft: RectF, automatic: Boolean) {
+        if (pageView.image?.bitmap?.isRecycled != false || pageView.isCropEditing) return
+        ++cropSession
+        ++renderGeneration
+        draftAutoCrop = automatic
+        pageView.beginCropEditing(draft)
+        cropDraftState = pageView.cropDraft
+        cropToolbar.visibility = View.VISIBLE
+        activity()
+    }
+
+    private fun invalidateAutoCropDraft() {
+        ++cropRevision
+        ++autoRequest
+        autoCropJob?.cancel()
+        autoCropJob = null
+        detectingCrop = false
+    }
+
+    private fun resetCropDraft() {
+        invalidateAutoCropDraft()
+        draftAutoCrop = false
+        pageView.updateCropDraft(RectF(0f, 0f, 1f, 1f), notify = false)
+        cropDraftState = pageView.cropDraft
+    }
+
+    private fun detectCropDraft() {
+        if (!pageView.isCropEditing) return
+        val source = pageView.image?.bitmap?.takeUnless { it.isRecycled } ?: return
+        // Detection owns a copy; neither cancellation nor a later render can recycle its input.
+        val snapshot = try { source.copy(Bitmap.Config.ARGB_8888, false) ?: return }
+            catch (error: Throwable) { showError(error); return }
+        autoCropJob?.cancel()
+        val session = cropSession
+        val revision = cropRevision
+        val request = ++autoRequest
+        detectingCrop = true
+        autoCropJob = lifecycleScope.launch {
+            try {
+                val detected = withContext(Dispatchers.Default) { whiteMargins(snapshot) }
+                if (session == cropSession && revision == cropRevision && request == autoRequest && pageView.isCropEditing) {
+                    pageView.updateCropDraft(detected, notify = false)
+                    cropDraftState = pageView.cropDraft
+                    draftAutoCrop = true
+                    ++cropRevision
                 }
-                TextButton(onClick = { manual = !manual }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .semantics { stateDescription = if (manual) "פתוח" else "סגור" }, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Text("כוונון כל צד", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                    Icon(if (manual) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(18.dp))
-                }
-                if (manual) listOf("שמאל", "למעלה", "ימין", "למטה").forEachIndexed { index, label ->
-                    val amount = when (index) { 0 -> crop.left; 1 -> crop.top; 2 -> 1 - crop.right; else -> 1 - crop.bottom }
-                    fun change(value: Float) {
-                        crop = RectF(crop).apply { when (index) { 0 -> left = value; 1 -> top = value; 2 -> right = 1 - value; else -> bottom = 1 - value } }
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Column(Modifier.widthIn(min = 48.dp, max = 80.dp)) {
-                            Text(label, style = MaterialTheme.typography.bodySmall)
-                            Text("${(amount * 100).roundToInt()}%", style = MaterialTheme.typography.labelLarge)
-                        }
-                        IconButton(onClick = { change((amount - 0.01f).coerceAtLeast(0f)) }, enabled = amount > 0f,
-                            modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Remove, "הפחתת חיתוך $label", Modifier.size(18.dp)) }
-                        NinaSlider(amount, ::change, valueRange = 0f..0.4f, steps = 39, modifier = Modifier.weight(1f).semantics {
-                            contentDescription = "חיתוך $label"
-                            stateDescription = "${(amount * 100).roundToInt()}%"
-                        })
-                        IconButton(onClick = { change((amount + 0.01f).coerceAtMost(0.4f)) }, enabled = amount < 0.4f,
-                            modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Add, "הגדלת חיתוך $label", Modifier.size(18.dp)) }
-                    }
-                }
+            } catch (error: kotlinx.coroutines.CancellationException) { throw error }
+            catch (error: Throwable) { if (session == cropSession) showError(error) }
+            finally {
+                snapshot.recycle()
+                if (request == autoRequest) detectingCrop = false
             }
         }
+    }
+
+    private fun endCropEditor() {
+        ++cropSession
+        ++renderGeneration
+        invalidateAutoCropDraft()
+        pageView.endCropEditing()
+        cropDraftState = null
+        cropToolbar.visibility = View.GONE
+    }
+
+    private fun applyCropEditor() {
+        if (detectingCrop) return
+        val draft = pageView.cropDraft ?: return
+        val automatic = draftAutoCrop
+        endCropEditor()
+        pageView.crop = draft
+        autoCrop = automatic
+        pageView.zoom = 1f
+        pageView.panX = 0f
+        pageView.panY = 0f
+        selectedFit = "page"
+        activity()
+        saveViewPosition()
+        renderCurrentPage(recalculateAutoCrop = false)
+    }
+
+    private fun cancelCropEditor() {
+        if (!pageView.isCropEditing) return
+        endCropEditor()
+        // Committed crop, zoom, pan and automatic mode were never changed by editing.
+        pageView.invalidate()
+    }
+
+    override fun interceptReaderKeyEvent(event: KeyEvent): Boolean? {
+        if (!::pageView.isInitialized || !pageView.isCropEditing) return null
+        return event.keyCode in setOf(KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_PAGE_UP,
+            KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_UP)
     }
 
     /** A small owned bitmap keeps a sheet preview independent of page rendering and recycling. */
@@ -325,7 +437,7 @@ class PdfReaderActivity : TrackedReaderActivity() {
     }
 
     @Composable
-    private fun pdfPreview(bitmap: Bitmap?, description: String, crop: RectF? = null, contrast: Float = pageView.contrast) {
+    private fun pdfPreview(bitmap: Bitmap?, description: String, contrast: Float = pageView.contrast) {
         DisposableEffect(bitmap) { onDispose { bitmap?.recycle() } }
         val image = remember(bitmap) { bitmap?.asImageBitmap() }
         val filter = remember(contrast) {
@@ -344,15 +456,6 @@ class PdfReaderActivity : TrackedReaderActivity() {
                 val x = (size.width - width) / 2; val y = (size.height - imageHeight) / 2
                 drawImage(image, dstOffset = IntOffset(x.roundToInt(), y.roundToInt()),
                     dstSize = IntSize(width.roundToInt(), imageHeight.roundToInt()), colorFilter = filter)
-                if (crop != null) {
-                    val shade = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f)
-                    drawRect(shade, Offset(x, y), Size(width, imageHeight * crop.top))
-                    drawRect(shade, Offset(x, y + imageHeight * crop.bottom), Size(width, imageHeight * (1 - crop.bottom)))
-                    drawRect(shade, Offset(x, y + imageHeight * crop.top), Size(width * crop.left, imageHeight * crop.height()))
-                    drawRect(shade, Offset(x + width * crop.right, y + imageHeight * crop.top), Size(width * (1 - crop.right), imageHeight * crop.height()))
-                    drawRect(androidx.compose.ui.graphics.Color.Black, Offset(x + width * crop.left, y + imageHeight * crop.top),
-                        Size(width * crop.width(), imageHeight * crop.height()), style = Stroke(2.dp.toPx()))
-                }
             }
         }
     }
@@ -410,6 +513,9 @@ class PdfReaderActivity : TrackedReaderActivity() {
     }
 
     override fun onDestroy() {
+        ++cropSession
+        ++renderGeneration
+        autoCropJob?.cancel()
         super.onDestroy()
         if (::pageView.isInitialized) pageView.recycle()
         if (::engine.isInitialized) CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { engine.close() }

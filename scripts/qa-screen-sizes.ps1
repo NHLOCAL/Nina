@@ -7,12 +7,16 @@ param(
     [string[]]$Scenario,
     [string]$ReaderBookTitle,
     [ValidateSet('.TextReaderActivity', '.reader.EpubReaderActivity', '.reader.PdfReaderActivity')][string]$ReaderActivity,
+    [switch]$ReaderOnly,
     [ValidateRange(250, 5000)][int]$SettleMilliseconds = 1000
 )
 
 $ErrorActionPreference = 'Stop'
 if ([bool]$ReaderBookTitle -ne [bool]$ReaderActivity) {
     throw 'ReaderBookTitle and ReaderActivity must be supplied together for an existing imported book'
+}
+if ($ReaderOnly -and (-not $ReaderBookTitle -or -not $ReaderActivity)) {
+    throw 'ReaderOnly requires ReaderBookTitle and ReaderActivity for an existing imported book'
 }
 $workspace = Split-Path -Parent $PSScriptRoot
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $workspace 'artifacts/qa/sizes' }
@@ -342,32 +346,36 @@ try {
             $pixelHeight = if ($case.Rotation -eq 0) { $case.Height } else { $case.Width }
             $library = Capture-Screen "$($case.Id)-library" @('ספרייה', 'מחברת', 'סטטיסטיקות', 'הגדרות', 'הוספה') $pixelWidth $pixelHeight
             $screens += $library | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
-            Tap-Label $library.Tree 'הגדרות'
-            [void](Read-VisibleLabel "$($case.Id)-settings" 'מראה הקריאה' $pixelWidth $pixelHeight)
-            $settings = Capture-Screen "$($case.Id)-settings" @('מראה הקריאה', 'ספרייה', 'מחברת', 'סטטיסטיקות', 'הגדרות') $pixelWidth $pixelHeight
-            $screens += $settings | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
-            Tap-Label $settings.Tree 'מראה הקריאה'
-            $appearance = Capture-Screen "$($case.Id)-appearance" @('מראה הקריאה', 'שמירה', 'ביטול') $pixelWidth $pixelHeight
-            $screens += $appearance | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
-            foreach ($control in @(@{ Id = 'preview'; Label = 'תצוגה מקדימה' }, @{ Id = 'font'; Label = 'גופן' })) {
-                [void](Read-VisibleLabel "$($case.Id)-appearance-$($control.Id)" $control.Label $pixelWidth $pixelHeight)
-                $controlScreen = Capture-Screen "$($case.Id)-appearance-$($control.Id)" @('מראה הקריאה', 'שמירה', 'ביטול', $control.Label) $pixelWidth $pixelHeight
-                $screens += $controlScreen | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
-                if ($control.Id -eq 'font') {
-                    Tap-Label $controlScreen.Tree 'גופן'
-                    [void](Read-VisibleLabel "$($case.Id)-appearance-font-choices" 'נוטו סריף עברי' $pixelWidth $pixelHeight)
-                    $fontChoices = Capture-Screen "$($case.Id)-appearance-font-choices" @('מראה הקריאה', 'שמירה', 'ביטול', 'נוטו סריף עברי') $pixelWidth $pixelHeight
-                    $screens += $fontChoices | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
-                    $fontToggle = Read-VisibleLabel "$($case.Id)-appearance-font-collapse" 'גופן' $pixelWidth $pixelHeight 'Up'
-                    Tap-Label $fontToggle 'גופן'
-                    $controlScreen = Capture-Screen "$($case.Id)-appearance-font-collapsed" @('מראה הקריאה', 'שמירה', 'ביטול', 'גופן') $pixelWidth $pixelHeight
+            if (-not $ReaderOnly) {
+                Tap-Label $library.Tree 'הגדרות'
+                [void](Read-VisibleLabel "$($case.Id)-settings" 'מראה הקריאה' $pixelWidth $pixelHeight)
+                $settings = Capture-Screen "$($case.Id)-settings" @('מראה הקריאה', 'ספרייה', 'מחברת', 'סטטיסטיקות', 'הגדרות') $pixelWidth $pixelHeight
+                $screens += $settings | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                Tap-Label $settings.Tree 'מראה הקריאה'
+                $appearance = Capture-Screen "$($case.Id)-appearance" @('מראה הקריאה', 'שמירה', 'ביטול') $pixelWidth $pixelHeight
+                $screens += $appearance | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                foreach ($control in @(@{ Id = 'preview'; Label = 'תצוגה מקדימה' }, @{ Id = 'font'; Label = 'גופן' })) {
+                    [void](Read-VisibleLabel "$($case.Id)-appearance-$($control.Id)" $control.Label $pixelWidth $pixelHeight)
+                    $controlScreen = Capture-Screen "$($case.Id)-appearance-$($control.Id)" @('מראה הקריאה', 'שמירה', 'ביטול', $control.Label) $pixelWidth $pixelHeight
                     $screens += $controlScreen | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                    if ($control.Id -eq 'font') {
+                        Tap-Label $controlScreen.Tree 'גופן'
+                        [void](Read-VisibleLabel "$($case.Id)-appearance-font-choices" 'נוטו סריף עברי' $pixelWidth $pixelHeight)
+                        $fontChoices = Capture-Screen "$($case.Id)-appearance-font-choices" @('מראה הקריאה', 'שמירה', 'ביטול', 'נוטו סריף עברי') $pixelWidth $pixelHeight
+                        $screens += $fontChoices | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                        $fontToggle = Read-VisibleLabel "$($case.Id)-appearance-font-collapse" 'גופן' $pixelWidth $pixelHeight 'Up'
+                        Tap-Label $fontToggle 'גופן'
+                        $controlScreen = Capture-Screen "$($case.Id)-appearance-font-collapsed" @('מראה הקריאה', 'שמירה', 'ביטול', 'גופן') $pixelWidth $pixelHeight
+                        $screens += $controlScreen | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                    }
                 }
+                Tap-Label $controlScreen.Tree 'ביטול'
             }
-            Tap-Label $controlScreen.Tree 'ביטול'
             if ($ReaderBookTitle) {
-                $settingsAfter = Read-Tree (Join-Path $outputPath "$($case.Id)-settings-after-cancel.xml")
-                Tap-Label $settingsAfter 'ספרייה'
+                if (-not $ReaderOnly) {
+                    $settingsAfter = Read-Tree (Join-Path $outputPath "$($case.Id)-settings-after-cancel.xml")
+                    Tap-Label $settingsAfter 'ספרייה'
+                }
                 $bookTree = Read-VisibleLabel "$($case.Id)-reader-book" $ReaderBookTitle $pixelWidth $pixelHeight
                 $bookMatches = @($bookTree.SelectNodes('//node') | Where-Object {
                     $_.GetAttribute('package') -eq $Package -and $_.GetAttribute('text') -eq $ReaderBookTitle
@@ -424,15 +432,70 @@ try {
                     $screens += $readerControl | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
                     if ($ReaderActivity -eq '.reader.PdfReaderActivity') {
                         Tap-Label $readerControl.Tree $control.Label
-                        $previewLabel = if ($control.Id -eq 'crop') { 'תצוגה מקדימה של חיתוך השוליים' } else { 'תצוגה מקדימה של ניגודיות העמוד' }
-                        $applyLabel = if ($control.Id -eq 'crop') { 'החלת החיתוך' } else { 'החלה' }
-                        $cancelLabel = if ($control.Id -eq 'crop') { 'חזרה בתפריט' } else { 'ביטול' }
-                        [void](Read-VisibleLabel "$($case.Id)-reader-$($control.Id)-editor" $previewLabel $pixelWidth $pixelHeight)
-                        $editor = Capture-Screen "$($case.Id)-reader-$($control.Id)-editor" @($control.Label, $previewLabel, $applyLabel, $cancelLabel, 'סגירה וחזרה לקריאה') $pixelWidth $pixelHeight
-                        $screens += $editor | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
-                        Tap-Label $editor.Tree $cancelLabel
-                        $readerControl = Capture-Screen "$($case.Id)-reader-$($control.Id)-cancelled" @($displayLabel, 'חזרה בתפריט', 'סגירה וחזרה לקריאה') $pixelWidth $pixelHeight
-                        $screens += $readerControl | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                        if ($control.Id -eq 'crop') {
+                            $editor = Capture-Screen "$($case.Id)-reader-crop-editor" @('עריכת חיתוך שוליים', 'החלת החיתוך', 'ביטול', 'כלי חיתוך') $pixelWidth $pixelHeight
+                            if (Find-Label $editor.Tree 'סגירה וחזרה לקריאה') { throw 'Crop editor must leave the reader sheet and use the native reading surface' }
+                            $screens += $editor | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                            Tap-Label $editor.Tree 'כלי חיתוך'
+                            $cropTools = Capture-Screen "$($case.Id)-reader-crop-tools" @('איפוס', 'חיתוך אוטומטי', 'כוונון מדויק') $pixelWidth $pixelHeight
+                            $screens += $cropTools | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                            # Back dismisses only the overflow; no reset/auto/apply is invoked.
+                            [void](Invoke-Adb @('shell', 'input', 'keyevent', '4'))
+                            Start-Sleep -Milliseconds $SettleMilliseconds
+                            $editorAfterTools = Capture-Screen "$($case.Id)-reader-crop-tools-dismissed" @('עריכת חיתוך שוליים', 'החלת החיתוך', 'ביטול', 'כלי חיתוך', 'חיתוך שמאל', 'חיתוך ימין') $pixelWidth $pixelHeight
+                            $screens += $editorAfterTools | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                            $cropSurface = Get-VisibleBounds (Find-Label $editorAfterTools.Tree 'עריכת חיתוך שוליים') $pixelWidth $pixelHeight
+                            $leftHandle = Find-Label $editorAfterTools.Tree 'חיתוך שמאל'
+                            $rightHandle = Find-Label $editorAfterTools.Tree 'חיתוך ימין'
+                            if ($leftHandle.GetAttribute('class') -ne 'android.widget.SeekBar' -or
+                                $rightHandle.GetAttribute('class') -ne 'android.widget.SeekBar' -or
+                                $leftHandle.GetAttribute('enabled') -ne 'true' -or $rightHandle.GetAttribute('enabled') -ne 'true') {
+                                throw 'Native crop edges must expose enabled adjustable handles'
+                            }
+                            $leftBounds = Get-VisibleBounds $leftHandle $pixelWidth $pixelHeight
+                            $rightBounds = Get-VisibleBounds $rightHandle $pixelWidth $pixelHeight
+                            $dragStartX = [int](($leftBounds.Left + $leftBounds.Right) / 2)
+                            $dragY = [int](($leftBounds.Top + $leftBounds.Bottom) / 2)
+                            $rightCenterX = [int](($rightBounds.Left + $rightBounds.Right) / 2)
+                            $dragEndX = $dragStartX + [int][Math]::Max(2, [Math]::Round(($rightCenterX - $dragStartX) * .1))
+                            if ($rightCenterX -le $dragStartX -or $dragStartX -lt $cropSurface.Left -or
+                                $dragEndX -ge $rightCenterX -or $dragEndX -gt $cropSurface.Right -or
+                                $dragY -le $cropSurface.Top -or $dragY -ge $cropSurface.Bottom) {
+                                throw 'Observed native crop handles do not provide a safe inward edge drag'
+                            }
+                            [void](Invoke-Adb @('shell', 'input', 'swipe', "$dragStartX", "$dragY", "$dragEndX", "$dragY", '600'))
+                            Start-Sleep -Milliseconds $SettleMilliseconds
+                            $cropDraft = Capture-Screen "$($case.Id)-reader-crop-drag-draft" @('עריכת חיתוך שוליים', 'החלת החיתוך', 'ביטול', 'כלי חיתוך', 'חיתוך שמאל', 'חיתוך ימין') $pixelWidth $pixelHeight
+                            $leftAfter = Get-VisibleBounds (Find-Label $cropDraft.Tree 'חיתוך שמאל') $pixelWidth $pixelHeight
+                            $rightAfter = Get-VisibleBounds (Find-Label $cropDraft.Tree 'חיתוך ימין') $pixelWidth $pixelHeight
+                            $leftCenterAfter = [int](($leftAfter.Left + $leftAfter.Right) / 2)
+                            if ($leftCenterAfter -le $dragStartX + 1 -or
+                                $rightAfter.Left -ne $rightBounds.Left -or $rightAfter.Right -ne $rightBounds.Right -or
+                                $rightAfter.Top -ne $rightBounds.Top -or $rightAfter.Bottom -ne $rightBounds.Bottom) {
+                                throw 'Native crop drag did not move only the left edge inward'
+                            }
+                            $cropDraft.Checks += [pscustomobject]@{ Label = 'Native left crop edge moved inward'; Bounds = "x:$dragStartX->$leftCenterAfter"; Passed = $true }
+                            $screens += $cropDraft | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                            Tap-Label $cropDraft.Tree 'ביטול'
+                            Assert-ReaderActivity
+                            $cropCancelled = Capture-Screen "$($case.Id)-reader-crop-cancelled" @('עמוד PDF; לחיצה ארוכה לבחירת טקסט, שתי אצבעות לזום') $pixelWidth $pixelHeight
+                            if (Find-Label $cropCancelled.Tree 'עריכת חיתוך שוליים') { throw 'Crop cancellation did not return to the reading page' }
+                            $screens += $cropCancelled | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                            Open-ReaderMenu $cropCancelled.Tree $pixelWidth $pixelHeight
+                            [void](Read-VisibleLabel "$($case.Id)-reader-menu-after-crop" $displayLabel $pixelWidth $pixelHeight)
+                            $menuAfterCrop = Capture-Screen "$($case.Id)-reader-menu-after-crop" @($displayLabel, 'סגירה וחזרה לקריאה') $pixelWidth $pixelHeight
+                            $screens += $menuAfterCrop | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                            Tap-Label $menuAfterCrop.Tree $displayLabel
+                            $readerControl = Capture-Screen "$($case.Id)-reader-appearance-after-crop" @($displayLabel, 'חזרה בתפריט', 'סגירה וחזרה לקריאה') $pixelWidth $pixelHeight
+                            $screens += $readerControl | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                        } else {
+                            [void](Read-VisibleLabel "$($case.Id)-reader-contrast-editor" 'תצוגה מקדימה של ניגודיות העמוד' $pixelWidth $pixelHeight)
+                            $editor = Capture-Screen "$($case.Id)-reader-contrast-editor" @('ניגודיות', 'תצוגה מקדימה של ניגודיות העמוד', 'החלה', 'ביטול', 'סגירה וחזרה לקריאה') $pixelWidth $pixelHeight
+                            $screens += $editor | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                            Tap-Label $editor.Tree 'ביטול'
+                            $readerControl = Capture-Screen "$($case.Id)-reader-contrast-cancelled" @($displayLabel, 'חזרה בתפריט', 'סגירה וחזרה לקריאה') $pixelWidth $pixelHeight
+                            $screens += $readerControl | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                        }
                     } elseif ($control.Id -eq 'font') {
                         Tap-Label $readerControl.Tree 'גופן'
                         [void](Read-VisibleLabel "$($case.Id)-reader-font-choices" 'נוטו סריף עברי' $pixelWidth $pixelHeight)
@@ -483,7 +546,7 @@ try {
     $report = [ordered]@{
         StartedAt = $startedAt; FinishedAt = [DateTimeOffset]::UtcNow.ToString('o'); Serial = $Serial
         ApkSha256 = $apkHash; ApiLevel = $apiLevel; UiDumpBackend = $uiDumpBackend
-        ReaderCoverage = if ($ReaderBookTitle) { [ordered]@{ BookTitle = $ReaderBookTitle; Activity = $ReaderActivity } } else { 'Not requested; no book imported or selected by this script' }
+        ReaderCoverage = if ($ReaderBookTitle) { [ordered]@{ BookTitle = $ReaderBookTitle; Activity = $ReaderActivity; ReaderOnly = [bool]$ReaderOnly } } else { 'Not requested; no book imported or selected by this script' }
         OriginalState = $originalState; RestoredState = $restored; StateRestoredExactly = $stateMatches
         RestoreErrors = @($restoreErrors); Results = @($results); FailureCount = $failures.Count
         Limitations = 'Emulator pixel/dp/font-scale layout simulation. Physical E Ink, BOOX firmware, actual logical density and refresh behavior are unverified. Bounds checks do not prove glyph wrapping or absence of visual text clipping.'
