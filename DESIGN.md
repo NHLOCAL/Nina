@@ -2,23 +2,47 @@
 
 <!-- impeccable:design-schema 1 -->
 
-The built interface is a Hebrew reading folio: dark ink, almost white paper, generous text and thin rules. Its mode is Operate for the library and settings, and Read for the book. Native Material 3 components govern navigation, forms and decisions.
+The built native interface is a Hebrew reading folio: dark ink, neutral paper, readable labels and thin rules. Library and settings use Material 3 controls; reading keeps the page central. The interface is RTL and expresses selection through labels, radio states and icons as well as grayscale tones.
 
 ## Typography
-Bundled Heebo carries the interface, including the wordmark, headings, labels, controls and native dialogs. Its variable file is registered at explicit regular, medium, semibold and bold weights. The Material type scale uses 24 sp page headings, 20 sp app-bar title text and 17 sp body text with 27 sp line spacing. All roles scale with system text size. Reading content has six separately selectable serif and sans serif families. Font licenses accompany the source.
 
-## Tokens
-Ink `#202020`, paper `#fafaf8`, secondary text `#5a5a56`, rules `#b7b7b0`, neutral Material containers including surface variant `#eeeeea` and primary container `#e6e6e0`. State is communicated with text and icons as well as tones. Reading pages use white and black. No gradients, decorative shadows or animation in the reader.
+Bundled Heebo carries headings, labels, controls and styled native dialogs. FontCatalog supplies its explicit weight variants without a network font provider. The theme uses 24/32 sp medium headlines, 20/28 sp large titles, 17/27 sp large body text, 15/23 sp medium body text, 16/22 sp medium titles and 14/20 sp large labels. Text scales with Android settings. Reading offers six bundled Hebrew/Latin serif and sans serif families, with source licenses.
 
-## Layout and interactions
-Outer screen margins are 24 dp. Compact layouts use four bottom destinations: library, notebook, statistics and settings. At 720 dp the navigation becomes a rail. Reading uses the complete viewport; a center tap opens labeled actions, and side taps or assigned hardware keys turn pages. Full-screen reading restores from a persisted locator.
+## Colors
 
-The empty library explains the real first action and exposes a labeled import button. Populated libraries offer an artwork grid and a list, with search, status/format filters, shelves and sorting. EPUB/DOCX artwork and PDF first-page thumbnails are shown in grayscale when available. Typography covers are the fallback.
+Ink (#202020) anchors text and primary actions; paper (#fcfcfc) is the app background and surface. Quiet text (#595959), rules (#929292) and light dividers (#d5d5d5) separate hierarchy without a hue accent. Primary and secondary containers use #e8e8e8; surface containers range from white through #f6f6f6, #f0f0f0, #eaeaea and #e4e4e4. Error roles are also grayscale, so messages carry their meaning explicitly. Reading pages use white and black.
 
-The app bar has a 44 dp minimum content height in portrait and 36 dp in landscape, excluding system insets. Landscape combines brand and screen context into that row, and removes the repeated heading. Safe horizontal insets protect the bar when Android places navigation buttons on the side. Enlarged text and the 48 dp Back action can increase the height.
+## Layout
+
+Outer screen margins are generally 24 dp, with tighter 8-16 dp controls inside reader sheets. Four bottom destinations serve library, notebook, statistics and settings; at 720 dp navigation becomes a rail. The compact-height context applies below 500 dp or when width exceeds height. Each screen uses a contextual title/action row with a 48 dp minimum height; Android safe-drawing insets protect content. There is no separate repeated brand header.
+
+The empty library exposes the real import action. Populated libraries provide covers, list and folder views, search, status/format/shelf filtering and sorting. Available artwork and PDF thumbnails use grayscale; typography covers remain the fallback. Reading fills the viewport; center taps open labeled actions, while side taps or assigned hardware keys turn pages. A persisted locator restores the reading position.
+
+## Elevation & Depth
+
+Native surfaces use neutral tonal layers, outlines and dividers. Reader sheets and styled native dialogs dim the surrounding page by 20%. The reader has no decorative gradients, shadows or reading animation.
+
+## Shapes
+
+Controls are predominantly flat: text actions, small icons and fine rails carry the interaction. Visible library choices use 6 dp corners, previews use the 8 dp small shape, reader sheets use 12 dp top corners and native dialogs retain 16 dp corners. The Material scale spans 6-12 dp. Visual compactness is separate from the 48 dp interaction targets.
+
+## Components
+
+Library filter, sort and view choices form a compact wrapping strip with single-line current values and 18 dp icons. Each choice has a 32 dp minimum visible surface inside a 48 dp interaction area. Sorting and view selection use explicit radio-choice dialogs. The notebook book selector lists books with saved annotations plus all books; lists above eight options add normalized Hebrew search. Choice dialogs scroll within 85% of screen height and a 480 dp width cap, with 48 dp selectable rows.
+
+With compact height and font scale above 1.3, library and notebook search/filter tools move into a scrollable collection tools dialog. The toolbar keeps a labeled tools action; notebook export remains accessible. Folder breadcrumbs move into the collection list when needed, preserving room for content.
+
+Settings and reflowable readers share an inline typography workbench. Its sample reflects family, size, weight, line spacing, alignment and margins; the sample text is capped at 72 dp normally or 108 dp for large reading/system type. Font names render in their own family with radio states. Size adjusts in two-sp steps; weight, spacing and margins use flat icon steppers. Alignment and mode use selectable rows. Stepper labels stack below 300 dp or at font scale 1.5; 20 dp icons sit within 48 dp targets.
+
+Reader sheets keep nested settings in one panel stack, with Back returning to the parent and a labeled close action returning to reading. Their wrap-content body scrolls independently of fixed header/footer actions. Width is capped at 720 dp; maximum height is bounded by 78% of the screen or 88% for short screens/large text, with content-specific dp caps. Before font scaling, the root menu height cap is 420 dp normally or 520 dp at font scale 1.5 and above; nested panels use 560 dp. Height calculations multiply these caps by font scale clamped to 1.0-1.35, then apply the screen-fraction limit. Flat action rows use 18-20 dp icons and 48 dp targets. Tool groups reflow to one column for large type or narrow widths. Choices use visible radios and font names in the chosen family. Numeric editors combine a fine rail with icon steppers and text Apply/Cancel actions.
+
+The default reader location row combines current-position text with a thin 2 dp rail and 10 dp thumb in a 48 dp target, plus 4 dp vertical padding. Tapping the text opens an underlined BasicTextField and confirm/cancel icons. Exact entry becomes two rows below 280 dp or when large type meets width below 480 dp; the resting row also reflows for that large-text case. Drag release previews a location. PDF contrast and crop show owned previews capped at 120 dp, or 96 dp on short screens. Flat reset/preset/automatic actions and fine slider/stepper controls retain explicit application; the crop frame shows the retained region.
+
+Native text-entry and list dialogs share Heebo, RTL alignment, neutral surfaces and readable wrapping rows. Text fields use a 12 dp outlined edge; dialogs use 16 dp corners, a 640 dp width cap, 64 dp list rows and 48 dp action buttons. This keeps search and annotation dialogs aligned with Compose reader controls.
 
 ## Verification
-Native screenshots and hierarchy snapshots live in `artifacts/qa` during development. Focused emulator captures checked the removal of decorative secondary copy and the neutral Material palette. A 1,000-book Compose test on the API 30 emulator completed local import in 3,324 ms, displayed the library count after 2,096 ms and displayed a filtered Hebrew-title result after 1,691 ms. These observations do not establish physical device performance. Source truth is `NinaTheme.kt`, `NinaApp.kt`, `DetailScreens.kt` and `UtilityScreens.kt`. Source changes and acceptance evidence take precedence over this design record. Physical E Ink appearance and refresh remain unverified without a BOOX Page.
+
+This record describes source implementation, not acceptance results. Compact-revision verification will be recorded in `docs/qa/ui-redesign-verification.md`; evidence in `artifacts/qa/ui-redesign` belongs to the superseded spacious iteration; development screenshots and hierarchy snapshots live in `artifacts/qa`. Older native acceptance observations do not certify this redesign. Source and current QA evidence take precedence over this record. Physical E Ink appearance, refresh behavior and BOOX Page usability remain unverified without the hardware.
 
 ## Browser statistics report
 

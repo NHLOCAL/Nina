@@ -189,8 +189,8 @@ private fun conflictPreview(operation: SyncOperation): String {
 
 @Composable private fun SettingsAction(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String,
     navigation: Boolean = true, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 64.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(24.dp)); Spacer(Modifier.width(12.dp))
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Quiet, modifier = Modifier.padding(top = 2.dp))
@@ -202,63 +202,32 @@ private fun conflictPreview(operation: SyncOperation): String {
 
 @Composable fun ReaderPreferences(settings: ReaderSettings, onDismiss: () -> Unit, onSave: (ReaderSettings) -> Unit) {
     var value by remember { mutableStateOf(settings) }
-    var beforeProperty by remember { mutableStateOf(settings) }
-    var page by remember { mutableStateOf("מראה הקריאה") }
-    val main = page == "מראה הקריאה"
-    fun openProperty(title: String) { beforeProperty = value; page = title }
-    fun cancelProperty() { value = beforeProperty; page = "מראה הקריאה" }
-    AlertDialog(onDismissRequest = { if (main) onDismiss() else cancelProperty() }, title = { Text(page) }, text = {
-        key(page) {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (main) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.padding(16.dp).widthIn(max = 520.dp).fillMaxWidth()
+            .heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * .9f).dp),
+            shape = MaterialTheme.shapes.large, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+            Column {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("מראה הקריאה", style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f).semantics { heading() })
+                    IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "סגירת מראה הקריאה", Modifier.size(20.dp)) }
+                }
+                HorizontalDivider()
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Text("מראה משותף לספרי EPUB, TXT ו-DOCX", style = MaterialTheme.typography.bodySmall, color = Quiet)
                     Text("ב-PDF נשמר גופן המקור", style = MaterialTheme.typography.bodySmall, color = Quiet, modifier = Modifier.padding(bottom = 8.dp))
-                    SettingsAction(Icons.Outlined.FontDownload, "גופן קריאה", FontCatalog.resolve(value.fontFamily).label) { openProperty("גופן קריאה") }
-                    SettingsAction(Icons.Outlined.FormatSize, "גודל גופן", "${value.fontSizeSp.toInt()} sp") { openProperty("גודל גופן") }
-                    SettingsAction(Icons.Outlined.FormatBold, "משקל הטקסט", FontCatalog.weightLabel(value.fontWeight)) { openProperty("משקל הטקסט") }
-                    SettingsAction(Icons.Outlined.FormatLineSpacing, "ריווח שורות", "%.1f".format(value.lineHeight)) { openProperty("ריווח שורות") }
-                    SettingsAction(Icons.Outlined.SpaceBar, "שוליים", "${value.marginsDp} dp") { openProperty("שוליים") }
-                    SettingsAction(Icons.AutoMirrored.Outlined.FormatAlignRight, "יישור הטקסט", when (value.alignment) { "center" -> "מרכז"; "justify" -> "יישור מלא"; else -> "לפי הכיוון" }) { openProperty("יישור הטקסט") }
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("גלילה רציפה", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                        Switch(value.continuousScroll, { value = value.copy(continuousScroll = it) }, modifier = Modifier.semantics { contentDescription = "גלילה רציפה" })
-                    }
-                } else when (page) {
-                    "גופן קריאה" -> FontCatalog.choices.groupBy { it.category }.forEach { (category, fonts) ->
-                        Text(if (category == "serif") "סריף" else "סאנס סריף", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp))
-                        fonts.forEach { font ->
-                            val selected = FontCatalog.resolve(value.fontFamily).id == font.id
-                            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(selected = selected, role = Role.RadioButton, onClick = { value = value.copy(fontFamily = font.id) }), verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(selected = selected, onClick = null)
-                                Text(font.label, fontFamily = FontCatalog.composeFamily(font.id), fontSize = 20.sp, modifier = Modifier.weight(1f))
-                            }
-                        }
-                    }
-                    "גודל גופן" -> AppearanceSlider(page, value.fontSizeSp, 12f..60f, 23, { "${it.toInt()} sp" }) { value = value.copy(fontSizeSp = it) }
-                    "משקל הטקסט" -> AppearanceSlider(page, value.fontWeight.toFloat(), 100f..900f, 15, { FontCatalog.weightLabel(it.toInt()) }) { value = value.copy(fontWeight = it.toInt()) }
-                    "ריווח שורות" -> AppearanceSlider(page, value.lineHeight, 1f..3f, 19, { "%.1f".format(it) }) { value = value.copy(lineHeight = it) }
-                    "שוליים" -> AppearanceSlider(page, value.marginsDp.toFloat(), 0f..60f, 29, { "${it.toInt()} dp" }) { value = value.copy(marginsDp = it.toInt()) }
-                    "יישור הטקסט" -> listOf("start" to "לפי הכיוון", "center" to "מרכז", "justify" to "יישור מלא").forEach { (alignment, label) ->
-                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(value.alignment == alignment, role = Role.RadioButton, onClick = { value = value.copy(alignment = alignment) }), verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(value.alignment == alignment, onClick = null); Text(label, Modifier.weight(1f))
-                        }
-                    }
+                    ReadingAppearanceControls(value, { value = it })
                 }
-                if (!main) Text("שָׁלוֹם, נינה. עברית לצד Nina 2026", fontFamily = FontCatalog.composeFamily(value.fontFamily), fontSize = value.fontSizeSp.sp,
-                    fontWeight = FontWeight(value.fontWeight.coerceIn(100, 900)), lineHeight = (value.fontSizeSp * value.lineHeight).sp,
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp).background(MaterialTheme.colorScheme.surfaceVariant).padding(16.dp))
+                HorizontalDivider()
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("ביטול") }
+                    TextButton(onClick = { onSave(value) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("שמירה", fontWeight = FontWeight.SemiBold) }
+                }
             }
         }
-    }, confirmButton = { Button(onClick = { if (main) onSave(value) else page = "מראה הקריאה" }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (main) "שמירה" else "החלה") } },
-        dismissButton = { TextButton(onClick = { if (main) onDismiss() else cancelProperty() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (main) "ביטול" else "ביטול וחזרה") } })
+    }
 }
-
-@Composable private fun AppearanceSlider(title: String, value: Float, range: ClosedFloatingPointRange<Float>, steps: Int,
-    format: (Float) -> String, onChange: (Float) -> Unit) {
-    Text(format(value), style = MaterialTheme.typography.titleMedium)
-    Slider(value, onChange, valueRange = range, steps = steps, modifier = Modifier.semantics { contentDescription = title })
-}
-
 @Composable private fun ReadingMeasurementPreferences(settings: ReaderSettings, onDismiss: () -> Unit, onSave: (ReaderSettings) -> Unit) {
     var timeoutMillis by remember { mutableLongStateOf(settings.inactivityTimeoutMillis) }
     val minutes = timeoutMillis / 60000f
@@ -266,7 +235,7 @@ private fun conflictPreview(operation: SyncOperation): String {
         Column {
             Text("עצירת מדידה ללא פעילות · ${minutes.toInt()} דקות")
             Text("ההגדרה משותפת לספרים. שינוי יופעל במפגש הקריאה הבא", style = MaterialTheme.typography.bodySmall, color = Quiet, modifier = Modifier.padding(vertical = 8.dp))
-            Slider(minutes, { timeoutMillis = it.toLong() * 60000 }, valueRange = 5f..30f, steps = 24,
+            NinaSlider(minutes, { timeoutMillis = it.toLong() * 60000 }, valueRange = 5f..30f, steps = 24,
                 modifier = Modifier.semantics { contentDescription = "דקות ללא פעילות" })
         }
     }, confirmButton = { Button(onClick = { onSave(settings.copy(inactivityTimeoutMillis = timeoutMillis)) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("שמירה") } },

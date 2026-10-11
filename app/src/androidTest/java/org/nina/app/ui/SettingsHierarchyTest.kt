@@ -43,17 +43,17 @@ class SettingsHierarchyTest {
             compose.waitUntil(15_000) { compose.onAllNodesWithText("ספר אחד").fetchSemanticsNodes().isNotEmpty() }
             if (compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isEmpty()) compose.onNodeWithContentDescription("פתיחת חיפוש").performClick()
             compose.onNode(hasSetTextAction()).performTextInput(book.title)
-            compose.onNodeWithText("תצוגה: כריכות").performClick()
+            compose.onNodeWithContentDescription("תצוגה: כריכות").performClick()
             compose.onNodeWithContentDescription("תצוגת רשימה").performClick()
             compose.onNode(hasText("הגדרות") and hasClickAction()).performClick()
             compose.onNode(hasText("ספרייה") and hasClickAction()).performClick()
             compose.onNode(hasSetTextAction()).assertTextContains(book.title)
-            compose.onNodeWithText("תצוגה: רשימה").assertIsDisplayed()
+            compose.onNodeWithContentDescription("תצוגה: רשימה").assertIsDisplayed()
             compose.onNodeWithContentDescription("אפשרויות ${book.title}").performClick()
             compose.onNodeWithText("פרטים, תגיות ומדפים").performClick()
             compose.onNodeWithText("חזרה לספרייה").performClick()
             compose.onNode(hasSetTextAction()).assertTextContains(book.title)
-            compose.onNodeWithText("תצוגה: רשימה").assertIsDisplayed()
+            compose.onNodeWithContentDescription("תצוגה: רשימה").assertIsDisplayed()
         } finally { runBlocking { repository.importSnapshot(original, true) } }
     }
 

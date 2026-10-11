@@ -102,8 +102,9 @@ class ReaderMenuTest {
     }
 
     private fun assertDirectControls(locationField: String, hasContents: Boolean = false) {
-        compose.onNodeWithContentDescription(locationField).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("מעבר למיקום שנבחר").assertIsDisplayed()
+        compose.onNodeWithContentDescription(locationField).assertDoesNotExist()
+        compose.onNodeWithContentDescription("מעבר למיקום שנבחר").assertDoesNotExist()
+        compose.onNodeWithContentDescription("בחירת מיקום מדויק").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("מיקום בספר").assertIsDisplayed()
         compose.onNodeWithContentDescription("חזרה למסך הקודם").assertIsDisplayed()
         listOf("חיפוש בספר", "הוספת סימנייה", "הערות וסימניות").forEach { description ->
@@ -115,6 +116,11 @@ class ReaderMenuTest {
             compose.onNode(hasText(title) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).assertDoesNotExist()
         }
         compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).assertCountEquals(0)
+    }
+
+    private fun openExactJump() {
+        compose.onNodeWithContentDescription("בחירת מיקום מדויק").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("מעבר למיקום שנבחר").assertIsDisplayed()
     }
 
     /** Reach the actual edge: 98% can still be position two in a long book. */
@@ -196,6 +202,7 @@ class ReaderMenuTest {
         openMenu(scenario)
         assertDirectControls("מעבר למיקום", hasContents = true)
         compose.onNodeWithContentDescription("גופן").performScrollTo().assertIsDisplayed()
+        openExactJump()
         compose.onNodeWithContentDescription("מעבר למיקום").performScrollTo().performTextReplacement("999999")
         compose.onNodeWithContentDescription("מעבר למיקום שנבחר").assertIsNotEnabled()
         compose.onNodeWithContentDescription("מעבר למיקום").performScrollTo().performTextReplacement("2")
@@ -223,14 +230,25 @@ class ReaderMenuTest {
         withPdf(fixture("hebrew-blank-cover.pdf"), deleteFile = true) { book, scenario ->
             openMenu(scenario)
             assertDirectControls("מעבר לעמוד")
+            compose.onNodeWithContentDescription("התאמה לעמוד").performScrollTo().assertIsSelected()
+            compose.onNodeWithContentDescription("התאמה לרוחב").performScrollTo().assertIsNotSelected().performClick()
+            compose.onNodeWithContentDescription("התאמה לרוחב").assertIsSelected()
+            compose.onNodeWithContentDescription("התאמה לעמוד").performScrollTo().performClick().assertIsSelected()
             compose.onNodeWithContentDescription("אפשרויות תצוגה").performScrollTo().assertIsDisplayed()
             onView(withId(com.google.android.material.R.id.design_bottom_sheet)).check { view, error ->
                 if (error != null) throw error
                 val location = IntArray(2)
                 view.getLocationOnScreen(location)
-                assertTrue("Sheet must leave the upper half of the document visible", view.height <= context.resources.displayMetrics.heightPixels / 2f + 2)
-                assertTrue("Sheet belongs in the lower half, allowing system bar insets", location[1] >= context.resources.displayMetrics.heightPixels * 0.45f)
+                val configuration = context.resources.configuration
+                val maximumFraction = if (configuration.screenHeightDp < 500 || configuration.fontScale >= 1.5f) .88f else .78f
+                assertTrue("Adaptive sheet must retain visible reading context", view.height <= context.resources.displayMetrics.heightPixels * maximumFraction + 2)
+                assertTrue("Reader sheet must stay within the bottom of the screen", location[1] >= context.resources.displayMetrics.heightPixels * .08f)
+                if (configuration.screenWidthDp >= 600 && configuration.fontScale <= 1.1f) {
+                    assertTrue("The normal tablet menu must size to its compact content",
+                        view.height <= 340 * context.resources.displayMetrics.density)
+                }
             }
+            openExactJump()
             compose.onNodeWithContentDescription("מעבר לעמוד").performScrollTo().performTextReplacement("9999")
             compose.onNodeWithContentDescription("מעבר למיקום שנבחר").assertIsNotEnabled()
             compose.onNodeWithContentDescription("מעבר לעמוד").performScrollTo().performTextReplacement("2")
@@ -270,6 +288,7 @@ class ReaderMenuTest {
                 runBlocking { repository.snapshot() }.annotations.any { it.bookId == book.id && !it.deleted }
             }
             openMenu(scenario)
+            openExactJump()
             compose.onNodeWithContentDescription("מעבר לעמוד").performScrollTo().performTextReplacement("2")
             compose.onNodeWithContentDescription("מעבר למיקום שנבחר").performClick()
             awaitPdfPage(book, 1)
@@ -336,6 +355,7 @@ class ReaderMenuTest {
             assumeTrue("External PDF needs at least two pages", pages >= 2)
             openMenu(scenario)
             assertDirectControls("מעבר לעמוד")
+            openExactJump()
             compose.onNodeWithContentDescription("מעבר לעמוד").performScrollTo().performTextReplacement("2")
             compose.onNodeWithContentDescription("מעבר למיקום שנבחר").performClick()
             awaitPdfPage(book, 1)

@@ -2,6 +2,7 @@ package org.nina.app.ui
 
 import android.content.SharedPreferences
 import android.view.KeyEvent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -63,14 +64,12 @@ import org.nina.core.ReaderSettings
                 val action = remember(preferences, preferenceRevision, code) { preferences.getString("key_$code", null) }
                 Box {
                     InputSettingRow(Icons.Outlined.KeyboardArrowDown, name, actions.firstOrNull { it.first == action }?.second ?: "ברירת מחדל") { keyMenu = code }
-                    DropdownMenu(expanded = keyMenu == code, onDismissRequest = { keyMenu = null }) {
-                        actions.forEach { (value, label) -> DropdownMenuItem(text = { Text(label) },
-                            modifier = Modifier.heightIn(min = 48.dp).semantics { selected = value == action },
-                            leadingIcon = { if (value == action) Icon(Icons.Outlined.Check, null) }, onClick = {
-                                preferences.edit().apply { if (value == null) remove("key_$code") else putString("key_$code", value) }.apply()
-                                keyMenu = null
-                            }) }
-                    }
+                    if (keyMenu == code) NinaChoiceDialog("פעולה בלחיצה על $name", actions.map { it.second },
+                        actions.indexOfFirst { it.first == action }, onSelect = { index ->
+                            val value = actions[index].first
+                            preferences.edit().apply { if (value == null) remove("key_$code") else putString("key_$code", value) }.apply()
+                            keyMenu = null
+                        }, onDismiss = { keyMenu = null })
                 }
             }
         }
@@ -78,15 +77,14 @@ import org.nina.core.ReaderSettings
             InputSettingRow(Icons.Outlined.Contrast, "מצב רענון E Ink",
                 if (supportedModes.isEmpty()) "רענון חומרה אינו זמין במכשיר זה; תצוגת Android תקנית פעילה" else mode ?: "ברירת המחדל של המכשיר",
                 enabled = supportedModes.isNotEmpty()) { modeMenu = true }
-            DropdownMenu(modeMenu && supportedModes.isNotEmpty(), onDismissRequest = { modeMenu = false }) {
-                supportedModes.forEach { name -> DropdownMenuItem(text = { Text(name) },
-                    modifier = Modifier.heightIn(min = 48.dp).semantics { selected = mode == name }, onClick = {
-                        val applied = onEinkMode(name)
-                        if (applied) preferences.edit().putString("eink_mode", name).apply()
-                        modeFailed = !applied
-                        modeMenu = false
-                    }) }
-            }
+            if (modeMenu && supportedModes.isNotEmpty()) NinaChoiceDialog("מצב רענון E Ink", supportedModes,
+                supportedModes.indexOf(mode), onSelect = { index ->
+                    val name = supportedModes[index]
+                    val applied = onEinkMode(name)
+                    if (applied) preferences.edit().putString("eink_mode", name).apply()
+                    modeFailed = !applied
+                    modeMenu = false
+                }, onDismiss = { modeMenu = false })
         }
         if (modeFailed) Text("המכשיר לא אישר שינוי מצב רענון", style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(vertical = 8.dp))
@@ -113,9 +111,9 @@ import org.nina.core.ReaderSettings
 
 @Composable private fun InputSettingRow(icon: ImageVector, title: String, subtitle: String, enabled: Boolean = true, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-        .heightIn(min = 64.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(24.dp), tint = if (enabled) Ink else Quiet)
-        Spacer(Modifier.width(12.dp))
+        .heightIn(min = 56.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(20.dp), tint = if (enabled) Ink else Quiet)
+        Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Quiet)
@@ -128,12 +126,20 @@ import org.nina.core.ReaderSettings
 @Composable private fun InputValueEditor(title: String, initial: Float, range: ClosedFloatingPointRange<Float>, steps: Int,
     format: (Float) -> String, onCancel: () -> Unit, onApply: (Float) -> Unit) {
     var value by remember(title) { mutableFloatStateOf(initial) }
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    Surface(Modifier.fillMaxWidth().padding(vertical = 4.dp), shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+      Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+        NinaStepper("ערך", value.toInt().toString(),
+            onDecrease = { value = (value - 1).coerceAtLeast(range.start) },
+            onIncrease = { value = (value + 1).coerceAtMost(range.endInclusive) },
+            canDecrease = value > range.start, canIncrease = value < range.endInclusive,
+            decreaseDescription = "הקטנת $title", increaseDescription = "הגדלת $title")
         Text(format(value), style = MaterialTheme.typography.bodyMedium)
-        Slider(value, { value = it }, valueRange = range, steps = steps, modifier = Modifier.semantics { contentDescription = title })
+        NinaSlider(value, { value = it }, valueRange = range, steps = steps, modifier = Modifier.semantics { contentDescription = title })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { Text("ביטול השינוי") }
             TextButton(onClick = { onApply(value) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("החלה") }
         }
+      }
     }
 }

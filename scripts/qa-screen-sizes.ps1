@@ -5,16 +5,24 @@ param(
     [ValidatePattern('^[A-Za-z0-9_.]+$')][string]$Package = 'org.nina.app',
     [string]$OutputDirectory,
     [string[]]$Scenario,
+    [string]$ReaderBookTitle,
+    [ValidateSet('.TextReaderActivity', '.reader.EpubReaderActivity', '.reader.PdfReaderActivity')][string]$ReaderActivity,
     [ValidateRange(250, 5000)][int]$SettleMilliseconds = 1000
 )
 
 $ErrorActionPreference = 'Stop'
+if ([bool]$ReaderBookTitle -ne [bool]$ReaderActivity) {
+    throw 'ReaderBookTitle and ReaderActivity must be supplied together for an existing imported book'
+}
 $workspace = Split-Path -Parent $PSScriptRoot
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $workspace 'artifacts/qa/sizes' }
 $outputPath = [IO.Path]::GetFullPath($OutputDirectory)
 $sdkPath = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA 'Android/Sdk' }
 $adbPath = Join-Path $sdkPath 'platform-tools/adb.exe'
 if (-not (Test-Path -LiteralPath $adbPath)) { $adbPath = (Get-Command adb -ErrorAction Stop).Source }
+$uiDumpArguments = @('shell', 'uiautomator', 'dump')
+$remoteUiDumpHelper = $null
+$uiDumpBackend = 'system uiautomator'
 
 function Invoke-Adb {
     param([string[]]$Arguments)
@@ -51,13 +59,62 @@ function Find-Label {
 function Read-Tree {
     param([string]$Destination)
     $remoteXml = '/sdcard/nina-screen-size-qa.xml'
-    [void](Invoke-Adb @('shell', 'uiautomator', 'dump', $remoteXml))
-    [void](Invoke-Adb @('pull', $remoteXml, $Destination))
-    [xml]$tree = Get-Content -LiteralPath $Destination -Raw -Encoding utf8
-    if (-not ($tree.SelectNodes('//node') | Where-Object { $_.GetAttribute('package') -eq $Package })) {
-        throw "App UI missing in $Destination"
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        # A failed dump can exit successfully and leave an old XML behind.
+        [void](Invoke-Adb @('shell', 'rm', '-f', $remoteXml))
+        if (Test-Path -LiteralPath $Destination) { Remove-Item -LiteralPath $Destination -Force }
+        $dumpOutput = Invoke-Adb ($uiDumpArguments + @($remoteXml))
+        if ($dumpOutput -match 'null root node returned by UiTestAutomationBridge') {
+            if ($attempt -lt 3) { Start-Sleep -Milliseconds 750; continue }
+            throw "UI dump failed after 3 attempts for $Destination`: $dumpOutput"
+        }
+        if ($dumpOutput -match '\bERROR\b' -or
+            $dumpOutput -notmatch ('dumped to:\s*' + [regex]::Escape($remoteXml))) {
+            throw "UI dump did not confirm success for $Destination`: $dumpOutput"
+        }
+        [void](Invoke-Adb @('pull', $remoteXml, $Destination))
+        if (-not (Test-Path -LiteralPath $Destination -PathType Leaf) -or
+            (Get-Item -LiteralPath $Destination).Length -eq 0) {
+            throw "Fresh UI dump was not pulled to $Destination"
+        }
+        [xml]$tree = Get-Content -LiteralPath $Destination -Raw -Encoding utf8
+        if (-not ($tree.SelectNodes('//node') | Where-Object { $_.GetAttribute('package') -eq $Package })) {
+            throw "App UI missing in $Destination"
+        }
+        return ,$tree
     }
-    return ,$tree
+}
+
+function Initialize-UiDump {
+    param([int]$ApiLevel)
+    if ($ApiLevel -ne 30) { return }
+    # Android 30's stock DumpCommand clips nodes using Display.getSize (app area).
+    # Compile a QA-only shell helper retaining the stock dumper and real display bounds.
+    $androidJar = Get-ChildItem -LiteralPath (Join-Path $sdkPath 'platforms') -Directory |
+        Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'android.jar' } |
+        Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    $d8Path = Get-ChildItem -LiteralPath (Join-Path $sdkPath 'build-tools') -Directory |
+        Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'd8.bat' } |
+        Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $androidJar -or -not $d8Path) { throw 'Android SDK android.jar and d8 are required for accurate API 30 UI dumps' }
+    $javacPath = if ($env:JAVA_HOME -and (Test-Path -LiteralPath (Join-Path $env:JAVA_HOME 'bin/javac.exe'))) {
+        Join-Path $env:JAVA_HOME 'bin/javac.exe'
+    } else { (Get-Command javac -ErrorAction Stop).Source }
+    $helperDirectory = Join-Path $outputPath 'ui-dump-helper'
+    New-Item -ItemType Directory -Force -Path $helperDirectory | Out-Null
+    $sourcePath = Join-Path $PSScriptRoot 'NinaUiDump.java'
+    $compileOutput = & $javacPath '-source' '8' '-target' '8' '-encoding' 'UTF-8' '-classpath' $androidJar '-d' $helperDirectory $sourcePath 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "UI dump helper compilation failed: $($compileOutput -join ' ')" }
+    $dexJar = Join-Path $helperDirectory 'nina-ui-dump.jar'
+    if (Test-Path -LiteralPath $dexJar) { Remove-Item -LiteralPath $dexJar -Force }
+    $dexOutput = & $d8Path '--lib' $androidJar '--min-api' "$ApiLevel" '--output' $dexJar (Join-Path $helperDirectory 'NinaUiDump.class') 2>&1
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $dexJar -PathType Leaf)) {
+        throw "UI dump helper dex compilation failed: $($dexOutput -join ' ')"
+    }
+    $script:remoteUiDumpHelper = "/data/local/tmp/nina-ui-dump-$Serial.jar"
+    [void](Invoke-Adb @('push', $dexJar, $remoteUiDumpHelper))
+    $script:uiDumpArguments = @('shell', 'env', "CLASSPATH=${remoteUiDumpHelper}:/system/framework/uiautomator.jar", 'app_process', '/system/bin', 'NinaUiDump')
+    $script:uiDumpBackend = 'NinaUiDump: stock dumper with Display.getRealSize (API 30)'
 }
 
 function Tap-Label {
@@ -70,10 +127,113 @@ function Tap-Label {
     if (-not $bounds -or $bounds.Right -le $bounds.Left -or $bounds.Bottom -le $bounds.Top) {
         throw "Invalid clickable bounds for $Label"
     }
+    # Compose may report a clickable Row's full bounds even when a scroll
+    # viewport clips its lower half. Use only the observed visible intersection.
+    foreach ($viewport in $target.SelectNodes('ancestor::node[@scrollable="true"]')) {
+        $viewportBounds = Get-Bounds $viewport
+        if (-not $viewportBounds) { throw "Invalid scroll viewport bounds for $Label" }
+        $bounds.Left = [Math]::Max($bounds.Left, $viewportBounds.Left)
+        $bounds.Top = [Math]::Max($bounds.Top, $viewportBounds.Top)
+        $bounds.Right = [Math]::Min($bounds.Right, $viewportBounds.Right)
+        $bounds.Bottom = [Math]::Min($bounds.Bottom, $viewportBounds.Bottom)
+    }
+    if ($bounds.Right -le $bounds.Left -or $bounds.Bottom -le $bounds.Top) {
+        throw "Clickable label has no visible intersection with its scroll viewport: $Label"
+    }
     $tapX = [int][Math]::Floor(($bounds.Left + $bounds.Right) / 2)
     $tapY = [int][Math]::Floor(($bounds.Top + $bounds.Bottom) / 2)
     [void](Invoke-Adb @('shell', 'input', 'tap', "$tapX", "$tapY"))
     Start-Sleep -Milliseconds $SettleMilliseconds
+}
+
+function Get-VisibleBounds {
+    param([System.Xml.XmlElement]$Node, [int]$Width, [int]$Height)
+    if (-not $Node) { return $null }
+    $bounds = Get-Bounds $Node
+    if ($bounds -and $bounds.Left -ge 0 -and $bounds.Top -ge 0 -and
+        $bounds.Right -le $Width -and $bounds.Bottom -le $Height -and
+        $bounds.Right -gt $bounds.Left -and $bounds.Bottom -gt $bounds.Top) { return $bounds }
+    return $null
+}
+
+function Read-VisibleLabel {
+    param([string]$Stem, [string]$Label, [int]$Width, [int]$Height,
+        [ValidateSet('Down', 'Up')][string]$Direction = 'Down')
+    # Every swipe uses the current app-owned scroll container from a fresh UI dump.
+    for ($attempt = 0; $attempt -le 12; $attempt++) {
+        $tree = Read-Tree (Join-Path $outputPath "$Stem-navigation-$attempt.xml")
+        $node = Find-Label $tree $Label
+        if (Get-VisibleBounds $node $Width $Height) { return ,$tree }
+        if ($attempt -eq 12) { break }
+        $scrollNode = if ($node) { $node.SelectSingleNode('ancestor::node[@scrollable="true"][1]') } else { $null }
+        if (-not $scrollNode) {
+            $scrollNode = $tree.SelectNodes('//node[@scrollable="true"]') | Where-Object {
+                $_.GetAttribute('package') -eq $Package -and (Get-VisibleBounds $_ $Width $Height)
+            } | Select-Object -First 1
+        }
+        $bounds = Get-VisibleBounds $scrollNode $Width $Height
+        if (-not $bounds) { throw "No visible app scroll container for required label: $Label" }
+        $swipeX = [int](($bounds.Left + $bounds.Right) / 2)
+        $swipeStart = [int]($bounds.Top + ($bounds.Bottom - $bounds.Top) * .8)
+        $swipeEnd = [int]($bounds.Top + ($bounds.Bottom - $bounds.Top) * .2)
+        if ($Direction -eq 'Up') { $swap = $swipeStart; $swipeStart = $swipeEnd; $swipeEnd = $swap }
+        [void](Invoke-Adb @('shell', 'input', 'swipe', "$swipeX", "$swipeStart", "$swipeX", "$swipeEnd", '350'))
+        Start-Sleep -Milliseconds $SettleMilliseconds
+    }
+    throw "Required label not visible after bounded scrolling: $Label"
+}
+
+function Assert-ReaderActivity {
+    $activities = Invoke-Adb @('shell', 'dumpsys', 'activity', 'activities')
+    $resumed = @($activities -split "`n" | Where-Object { $_ -match '(mResumedActivity|topResumedActivity):' })
+    $shortComponent = [regex]::Escape("$Package/$ReaderActivity")
+    $fullComponent = [regex]::Escape("$Package/$Package$ReaderActivity")
+    if (-not ($resumed | Where-Object { $_ -match $shortComponent -or $_ -match $fullComponent })) {
+        throw "Expected resumed reader activity $Package/$ReaderActivity was not found"
+    }
+}
+
+function Open-ReaderMenu {
+    param([xml]$Tree, [int]$Width, [int]$Height)
+    Assert-ReaderActivity
+    $surfaces = @($Tree.SelectNodes('//node') | Where-Object {
+        $_.GetAttribute('package') -eq $Package -and
+        ($_.GetAttribute('class') -match 'WebView$' -or
+            $_.GetAttribute('content-desc') -eq 'עמוד PDF; לחיצה ארוכה לבחירת טקסט, שתי אצבעות לזום') -and
+        (Get-VisibleBounds $_ $Width $Height)
+    })
+    # WebView accessibility may expose nested nodes for the same physical surface.
+    # Deduplicate only identical observed bounds; distinct rectangles still fail.
+    $surfaces = @($surfaces | Group-Object { $_.GetAttribute('bounds') } | ForEach-Object { $_.Group[0] })
+    if ($surfaces.Count -ne 1) { throw "Expected one distinct visible reader surface, found $($surfaces.Count)" }
+    $bounds = Get-VisibleBounds $surfaces[0] $Width $Height
+    # TrackedReaderActivity.tapAt opens the menu in the middle of the reader surface.
+    $tapX = [int](($bounds.Left + $bounds.Right) / 2)
+    $tapY = [int](($bounds.Top + $bounds.Bottom) / 2)
+    [void](Invoke-Adb @('shell', 'input', 'tap', "$tapX", "$tapY"))
+    Start-Sleep -Milliseconds $SettleMilliseconds
+}
+
+function Get-ExactPositionControl {
+    param([xml]$Tree, [int]$Width, [int]$Height)
+    $labels = @($Tree.SelectNodes('//node') | Where-Object {
+        $_.GetAttribute('package') -eq $Package -and
+        $_.GetAttribute('content-desc') -eq 'בחירת מיקום מדויק'
+    })
+    if ($labels.Count -ne 1) { throw 'Exact position entry must have one accessible label' }
+    # Compose exposes the description beside the TextView under a clickable Row.
+    $target = $labels[0].SelectSingleNode('ancestor-or-self::node[@clickable="true" and @enabled="true"][1]')
+    $bounds = Get-VisibleBounds $target $Width $Height
+    if (-not $target -or -not $bounds -or $target.GetAttribute('package') -ne $Package -or
+        $target.GetAttribute('scrollable') -eq 'true' -or
+        $target.SelectSingleNode('descendant-or-self::node[@content-desc="מיקום בספר" or @class="android.widget.SeekBar" or @content-desc="סגירה וחזרה לקריאה"]')) {
+        throw 'Exact position entry must be a visible enabled clickable control separate from the slider and sheet'
+    }
+    $text = @($target.SelectNodes('descendant-or-self::node') | ForEach-Object {
+        $_.GetAttribute('text')
+    } | Where-Object { $_ }) -join '|'
+    if (-not $text) { throw 'Current position text missing from exact-entry control' }
+    return [pscustomobject]@{ Node = $target; Bounds = $bounds; Text = $text }
 }
 
 function Read-PngSize {
@@ -165,6 +325,7 @@ $apkHash = if (Test-Path -LiteralPath $apkPath) { (Get-FileHash -LiteralPath $ap
 $apiLevel = Invoke-Adb @('shell', 'getprop', 'ro.build.version.sdk')
 
 try {
+    Initialize-UiDump ([int]$apiLevel)
     foreach ($case in $matrix) {
         $screens = @()
         try {
@@ -182,14 +343,112 @@ try {
             $library = Capture-Screen "$($case.Id)-library" @('ספרייה', 'מחברת', 'סטטיסטיקות', 'הגדרות', 'הוספה') $pixelWidth $pixelHeight
             $screens += $library | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
             Tap-Label $library.Tree 'הגדרות'
-            $settings = Capture-Screen "$($case.Id)-settings" @('טיפוגרפיה ועימוד', 'ספרייה', 'מחברת', 'סטטיסטיקות', 'הגדרות') $pixelWidth $pixelHeight
+            [void](Read-VisibleLabel "$($case.Id)-settings" 'מראה הקריאה' $pixelWidth $pixelHeight)
+            $settings = Capture-Screen "$($case.Id)-settings" @('מראה הקריאה', 'ספרייה', 'מחברת', 'סטטיסטיקות', 'הגדרות') $pixelWidth $pixelHeight
             $screens += $settings | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
-            Tap-Label $settings.Tree 'טיפוגרפיה ועימוד'
-            $typography = Capture-Screen "$($case.Id)-typography" @('טיפוגרפיה ועימוד', 'שמירה', 'ביטול') $pixelWidth $pixelHeight
-            $screens += $typography | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
-            [void](Invoke-Adb @('shell', 'input', 'keyevent', '4'))
+            Tap-Label $settings.Tree 'מראה הקריאה'
+            $appearance = Capture-Screen "$($case.Id)-appearance" @('מראה הקריאה', 'שמירה', 'ביטול') $pixelWidth $pixelHeight
+            $screens += $appearance | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+            foreach ($control in @(@{ Id = 'preview'; Label = 'תצוגה מקדימה' }, @{ Id = 'font'; Label = 'גופן' })) {
+                [void](Read-VisibleLabel "$($case.Id)-appearance-$($control.Id)" $control.Label $pixelWidth $pixelHeight)
+                $controlScreen = Capture-Screen "$($case.Id)-appearance-$($control.Id)" @('מראה הקריאה', 'שמירה', 'ביטול', $control.Label) $pixelWidth $pixelHeight
+                $screens += $controlScreen | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                if ($control.Id -eq 'font') {
+                    Tap-Label $controlScreen.Tree 'גופן'
+                    [void](Read-VisibleLabel "$($case.Id)-appearance-font-choices" 'נוטו סריף עברי' $pixelWidth $pixelHeight)
+                    $fontChoices = Capture-Screen "$($case.Id)-appearance-font-choices" @('מראה הקריאה', 'שמירה', 'ביטול', 'נוטו סריף עברי') $pixelWidth $pixelHeight
+                    $screens += $fontChoices | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                    $fontToggle = Read-VisibleLabel "$($case.Id)-appearance-font-collapse" 'גופן' $pixelWidth $pixelHeight 'Up'
+                    Tap-Label $fontToggle 'גופן'
+                    $controlScreen = Capture-Screen "$($case.Id)-appearance-font-collapsed" @('מראה הקריאה', 'שמירה', 'ביטול', 'גופן') $pixelWidth $pixelHeight
+                    $screens += $controlScreen | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                }
+            }
+            Tap-Label $controlScreen.Tree 'ביטול'
+            if ($ReaderBookTitle) {
+                $settingsAfter = Read-Tree (Join-Path $outputPath "$($case.Id)-settings-after-cancel.xml")
+                Tap-Label $settingsAfter 'ספרייה'
+                $bookTree = Read-VisibleLabel "$($case.Id)-reader-book" $ReaderBookTitle $pixelWidth $pixelHeight
+                $bookMatches = @($bookTree.SelectNodes('//node') | Where-Object {
+                    $_.GetAttribute('package') -eq $Package -and $_.GetAttribute('text') -eq $ReaderBookTitle
+                })
+                if ($bookMatches.Count -ne 1) { throw 'ReaderBookTitle must identify exactly one visible library book' }
+                Tap-Label $bookTree $ReaderBookTitle
+                Assert-ReaderActivity
+                $reader = Capture-Screen "$($case.Id)-reader" @() $pixelWidth $pixelHeight
+                $screens += $reader | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                Open-ReaderMenu $reader.Tree $pixelWidth $pixelHeight
+                $menu = Capture-Screen "$($case.Id)-reader-menu" @($ReaderBookTitle, 'סגירה וחזרה לקריאה', 'בחירת מיקום מדויק') $pixelWidth $pixelHeight
+                $screens += $menu | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                $positionChoice = Get-ExactPositionControl $menu.Tree $pixelWidth $pixelHeight
+                $positionText = $positionChoice.Text
+                $positionBounds = $positionChoice.Bounds
+                $positionX = [int](($positionBounds.Left + $positionBounds.Right) / 2)
+                $positionY = [int](($positionBounds.Top + $positionBounds.Bottom) / 2)
+                [void](Invoke-Adb @('shell', 'input', 'tap', "$positionX", "$positionY"))
+                Start-Sleep -Milliseconds $SettleMilliseconds
+                $numberLabel = switch ($ReaderActivity) {
+                    '.reader.PdfReaderActivity' { 'מעבר לעמוד' }
+                    '.reader.EpubReaderActivity' { 'מעבר למיקום' }
+                    '.TextReaderActivity' { 'מעבר לאחוז' }
+                }
+                $numberEditor = Capture-Screen "$($case.Id)-reader-number-editor" @($ReaderBookTitle, 'סגירה וחזרה לקריאה', $numberLabel, 'מעבר למיקום שנבחר', 'ביטול המעבר') $pixelWidth $pixelHeight
+                $numberDescription = Find-Label $numberEditor.Tree $numberLabel
+                $numberField = $numberDescription.SelectSingleNode('ancestor-or-self::node[@class="android.widget.EditText"][1]')
+                if (-not $numberField -or $numberField.GetAttribute('enabled') -ne 'true' -or
+                    $numberField.GetAttribute('focused') -ne 'true' -or
+                    -not (Get-VisibleBounds $numberField $pixelWidth $pixelHeight)) {
+                    throw 'Exact position input is not exposed as an editable number field'
+                }
+                $screens += $numberEditor | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                Tap-Label $numberEditor.Tree 'ביטול המעבר'
+                $numberCancelled = Capture-Screen "$($case.Id)-reader-number-cancelled" @($ReaderBookTitle, 'סגירה וחזרה לקריאה', 'בחירת מיקום מדויק') $pixelWidth $pixelHeight
+                $positionAfter = Get-ExactPositionControl $numberCancelled.Tree $pixelWidth $pixelHeight
+                if ($positionAfter.Text -ne $positionText -or (Find-Label $numberCancelled.Tree $numberLabel)) {
+                    throw 'Cancelling exact position entry did not restore the original position control'
+                }
+                $screens += $numberCancelled | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                $displayLabel = if ($ReaderActivity -eq '.reader.PdfReaderActivity') { 'תצוגת PDF' } else { 'מראה הטקסט' }
+                [void](Read-VisibleLabel "$($case.Id)-reader-menu-display" $displayLabel $pixelWidth $pixelHeight)
+                $menuDisplay = Capture-Screen "$($case.Id)-reader-menu-display" @($displayLabel, 'סגירה וחזרה לקריאה') $pixelWidth $pixelHeight
+                $screens += $menuDisplay | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                Tap-Label $menuDisplay.Tree $displayLabel
+                $readerAppearance = Capture-Screen "$($case.Id)-reader-appearance" @($displayLabel, 'חזרה בתפריט', 'סגירה וחזרה לקריאה') $pixelWidth $pixelHeight
+                $screens += $readerAppearance | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                $controls = if ($ReaderActivity -eq '.reader.PdfReaderActivity') {
+                    @(@{ Id = 'crop'; Label = 'חיתוך שוליים' }, @{ Id = 'contrast'; Label = 'ניגודיות' })
+                } else { @(@{ Id = 'preview'; Label = 'תצוגה מקדימה' }, @{ Id = 'font'; Label = 'גופן' }) }
+                foreach ($control in $controls) {
+                    [void](Read-VisibleLabel "$($case.Id)-reader-appearance-$($control.Id)" $control.Label $pixelWidth $pixelHeight)
+                    $readerControl = Capture-Screen "$($case.Id)-reader-appearance-$($control.Id)" @($displayLabel, 'סגירה וחזרה לקריאה', $control.Label) $pixelWidth $pixelHeight
+                    $screens += $readerControl | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                    if ($ReaderActivity -eq '.reader.PdfReaderActivity') {
+                        Tap-Label $readerControl.Tree $control.Label
+                        $previewLabel = if ($control.Id -eq 'crop') { 'תצוגה מקדימה של חיתוך השוליים' } else { 'תצוגה מקדימה של ניגודיות העמוד' }
+                        $applyLabel = if ($control.Id -eq 'crop') { 'החלת החיתוך' } else { 'החלה' }
+                        $cancelLabel = if ($control.Id -eq 'crop') { 'חזרה בתפריט' } else { 'ביטול' }
+                        [void](Read-VisibleLabel "$($case.Id)-reader-$($control.Id)-editor" $previewLabel $pixelWidth $pixelHeight)
+                        $editor = Capture-Screen "$($case.Id)-reader-$($control.Id)-editor" @($control.Label, $previewLabel, $applyLabel, $cancelLabel, 'סגירה וחזרה לקריאה') $pixelWidth $pixelHeight
+                        $screens += $editor | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                        Tap-Label $editor.Tree $cancelLabel
+                        $readerControl = Capture-Screen "$($case.Id)-reader-$($control.Id)-cancelled" @($displayLabel, 'חזרה בתפריט', 'סגירה וחזרה לקריאה') $pixelWidth $pixelHeight
+                        $screens += $readerControl | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                    } elseif ($control.Id -eq 'font') {
+                        Tap-Label $readerControl.Tree 'גופן'
+                        [void](Read-VisibleLabel "$($case.Id)-reader-font-choices" 'נוטו סריף עברי' $pixelWidth $pixelHeight)
+                        $fontChoices = Capture-Screen "$($case.Id)-reader-font-choices" @($displayLabel, 'חזרה בתפריט', 'סגירה וחזרה לקריאה', 'נוטו סריף עברי') $pixelWidth $pixelHeight
+                        $screens += $fontChoices | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                        $fontToggle = Read-VisibleLabel "$($case.Id)-reader-font-collapse" 'גופן' $pixelWidth $pixelHeight 'Up'
+                        Tap-Label $fontToggle 'גופן'
+                        $readerControl = Capture-Screen "$($case.Id)-reader-font-collapsed" @($displayLabel, 'חזרה בתפריט', 'סגירה וחזרה לקריאה', 'גופן') $pixelWidth $pixelHeight
+                        $screens += $readerControl | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
+                    }
+                }
+                Tap-Label $readerControl.Tree 'סגירה וחזרה לקריאה'
+                [void](Invoke-Adb @('shell', 'input', 'keyevent', '4'))
+            }
             $results.Add([pscustomobject]@{ Scenario = $case; Passed = $true; Screens = $screens })
-            Write-Output "$($case.Id): PASS (library, settings, typography dialog)"
+            Write-Output "$($case.Id): PASS ($($screens.Count) verified screens)"
         } catch {
             $reason = $_.Exception.Message
             $failures.Add("$($case.Id): $reason")
@@ -223,7 +482,8 @@ try {
         $restored.AccelerometerRotation -eq $originalState.AccelerometerRotation
     $report = [ordered]@{
         StartedAt = $startedAt; FinishedAt = [DateTimeOffset]::UtcNow.ToString('o'); Serial = $Serial
-        ApkSha256 = $apkHash; ApiLevel = $apiLevel
+        ApkSha256 = $apkHash; ApiLevel = $apiLevel; UiDumpBackend = $uiDumpBackend
+        ReaderCoverage = if ($ReaderBookTitle) { [ordered]@{ BookTitle = $ReaderBookTitle; Activity = $ReaderActivity } } else { 'Not requested; no book imported or selected by this script' }
         OriginalState = $originalState; RestoredState = $restored; StateRestoredExactly = $stateMatches
         RestoreErrors = @($restoreErrors); Results = @($results); FailureCount = $failures.Count
         Limitations = 'Emulator pixel/dp/font-scale layout simulation. Physical E Ink, BOOX firmware, actual logical density and refresh behavior are unverified. Bounds checks do not prove glyph wrapping or absence of visual text clipping.'
@@ -231,6 +491,11 @@ try {
     $report | ConvertTo-Json -Depth 14 | Set-Content -LiteralPath (Join-Path $outputPath 'results.json') -Encoding utf8
     try { [void](Invoke-Adb @('shell', 'rm', '-f', '/sdcard/nina-screen-size-qa.xml', '/sdcard/nina-screen-size-qa.png')) } catch {
         Write-Warning "Temporary screenshot/XML cleanup skipped: $($_.Exception.Message)"
+    }
+    if ($remoteUiDumpHelper) {
+        try { [void](Invoke-Adb @('shell', 'rm', '-f', $remoteUiDumpHelper)) } catch {
+            Write-Warning "Temporary UI dump helper cleanup skipped: $($_.Exception.Message)"
+        }
     }
     Write-Output "Restored original emulator configuration: $stateMatches"
 }

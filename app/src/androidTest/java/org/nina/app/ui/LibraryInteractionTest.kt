@@ -42,12 +42,12 @@ class LibraryInteractionTest {
 
     private fun filter(title: String) = compose.onNode(hasText(title) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected))
 
-    private fun openFilters() = compose.onNode(hasText("סינון:", substring = true) and hasClickAction()).performClick()
+    private fun openFilters() = compose.onNode(hasContentDescription("סינון:", substring = true) and hasClickAction()).performClick()
     private fun closeFilters() = compose.onNodeWithText("סיום").performClick()
     private fun chooseView(name: String) {
-        compose.onNode(hasText("תצוגה:", substring = true) and hasClickAction()).performClick()
+        compose.onNode(hasContentDescription("תצוגה:", substring = true) and hasClickAction()).performClick()
         compose.onNodeWithContentDescription("תצוגת $name").performClick()
-        compose.onNodeWithText("תצוגה: $name").assertIsDisplayed()
+        compose.onNodeWithContentDescription("תצוגה: $name").assertIsDisplayed()
     }
 
     @Test fun activeFormatAndReadingStatusRemainIndependentAndFilterBooks() {
@@ -135,5 +135,20 @@ class LibraryInteractionTest {
         chooseView("רשימה")
         compose.onNodeWithText(pdf.title).assertIsDisplayed()
         compose.onNodeWithText(epub.title).assertIsDisplayed()
+    }
+
+    @Test fun sortDialogShowsTheCurrentChoiceAndReordersTheList() {
+        library(snapshot = Snapshot(books = listOf(epub, pdf)))
+        chooseView("רשימה")
+        compose.onNodeWithContentDescription("מיון: עדכון אחרון").performClick()
+        compose.onNodeWithContentDescription("עדכון אחרון").assertIsSelected()
+        compose.onNodeWithContentDescription("שם הספר").performClick()
+        compose.onNodeWithContentDescription("מיון: שם הספר").assertIsDisplayed()
+        val first = compose.onNodeWithText(pdf.title).fetchSemanticsNode().boundsInRoot.top
+        val second = compose.onNodeWithText(epub.title).fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Sorting by title must reorder the books, not only change the label", first < second)
+        compose.onNodeWithContentDescription("מיון: שם הספר").performClick()
+        compose.onNodeWithContentDescription("שם הספר").assertIsSelected()
+        compose.onNodeWithContentDescription("סגירת מיון הספרייה").performClick()
     }
 }

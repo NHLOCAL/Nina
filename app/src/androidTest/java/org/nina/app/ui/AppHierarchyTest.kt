@@ -2,6 +2,7 @@ package org.nina.app.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -12,6 +13,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,14 +30,15 @@ class AppHierarchyTest {
     private val unreadPdf = Book(id = "a27f2b05-e753-4204-8e17-ae1a9db6d395", title = "PDF חדש", format = BookFormat.PDF)
     private val readingEpub = Book(id = "fd732af4-84ed-4e15-aa16-87e802248e89", title = "EPUB בקריאה", format = BookFormat.EPUB, status = ReadingStatus.READING)
 
-    private fun library(fontScale: Float = 1f) {
+    private fun library(fontScale: Float = 1f, compactHeight: Boolean = false, onOpen: (Book) -> Unit = {}) {
         compose.setContent {
             NinaTheme {
                 val density = LocalDensity.current
-                CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
-                    Column(Modifier.width(360.dp).fillMaxSize()) {
+                CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale), LocalCompactHeight provides compactHeight) {
+                    // 216dp leaves room for 104dp navigation and system insets on a 360dp-high display.
+                    Column(if (compactHeight) Modifier.size(width = 640.dp, height = 216.dp) else Modifier.width(360.dp).fillMaxSize()) {
                         LibraryScreen(Snapshot(books = listOf(readingPdf, unreadPdf, readingEpub)),
-                            onOpen = {}, onDetails = {}, onAdd = {}, search = { emptySet() }, onSave = {}, onRemove = {})
+                            onOpen = onOpen, onDetails = {}, onAdd = {}, search = { emptySet() }, onSave = {}, onRemove = {})
                     }
                 }
             }
@@ -43,29 +47,29 @@ class AppHierarchyTest {
 
     @Test fun libraryToolsNameTheirPurposeAndCurrentSelection() {
         library()
-        compose.onNodeWithText("סינון: הכול").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        compose.onNodeWithText("מיון: עדכון אחרון").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        compose.onNodeWithText("תצוגה: כריכות").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("סינון: הכול").assertIsDisplayed().assertHeightIsEqualTo(48.dp)
+        compose.onNodeWithContentDescription("מיון: עדכון אחרון").assertIsDisplayed().assertHeightIsEqualTo(48.dp)
+        compose.onNodeWithContentDescription("תצוגה: כריכות").assertIsDisplayed().assertHeightIsEqualTo(48.dp).performClick()
         compose.onNodeWithContentDescription("תצוגת רשימה").performClick()
-        compose.onNodeWithText("תצוגה: רשימה").assertIsDisplayed()
+        compose.onNodeWithContentDescription("תצוגה: רשימה").assertIsDisplayed()
     }
 
     @Test fun largeTextKeepsNamedLibraryActionsAndTouchTargets() {
         library(fontScale = 2f)
         compose.onNodeWithText("הוספה").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        compose.onNodeWithText("סינון: הכול").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        compose.onNodeWithText("מיון: עדכון אחרון").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        compose.onNodeWithText("תצוגה: כריכות").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithContentDescription("סינון: הכול").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithContentDescription("מיון: עדכון אחרון").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        compose.onNodeWithContentDescription("תצוגה: כריכות").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
     }
 
     @Test fun statusAndFormatFiltersCombineWithoutClearingEachOther() {
         library()
-        compose.onNodeWithText("תצוגה: כריכות").performClick()
+        compose.onNodeWithContentDescription("תצוגה: כריכות").performClick()
         compose.onNodeWithContentDescription("תצוגת רשימה").performClick()
-        compose.onNodeWithText("סינון: הכול").performClick()
+        compose.onNodeWithContentDescription("סינון: הכול").performClick()
         compose.onNodeWithText("מצב קריאה").assertIsDisplayed()
-        compose.onNodeWithText("פורמט").assertIsDisplayed()
-        compose.onNode(hasText("בקריאה") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)).performClick()
+        compose.onNodeWithText("פורמט").performScrollTo().assertIsDisplayed()
+        compose.onNode(hasText("בקריאה") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)).performScrollTo().performClick()
         compose.onNode(hasText("PDF") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)).performScrollTo().performClick()
         compose.onNodeWithText("סיום").performClick()
         compose.onNodeWithText(readingPdf.title).assertIsDisplayed()
@@ -74,5 +78,26 @@ class AppHierarchyTest {
         compose.onNodeWithText("ניקוי סינון").performClick()
         compose.onNodeWithText(unreadPdf.title).assertExists()
         compose.onNodeWithText(readingEpub.title).assertExists()
+    }
+
+    @Test fun mobileCoverGridUsesTwoColumnsInHebrewReadingOrder() {
+        library()
+        val first = compose.onNodeWithText(readingPdf.title).fetchSemanticsNode().boundsInRoot
+        val second = compose.onNodeWithText(unreadPdf.title).fetchSemanticsNode().boundsInRoot
+        assertTrue("The first two books must share one row at 360dp", kotlin.math.abs(first.top - second.top) < 1f)
+        assertTrue("Hebrew library order must start on the right", first.left > second.left)
+    }
+
+    @Test fun landscapeWithLargeTextKeepsBooksAndAllCollectionToolsReachable() {
+        var opened: Book? = null
+        library(fontScale = 2f, compactHeight = true, onOpen = { opened = it })
+        compose.onNodeWithText(readingPdf.title).assertIsDisplayed()
+        compose.onNodeWithContentDescription("כלי הספרייה").assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithContentDescription("סינון: הכול").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("תצוגה: רשימה").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("מיון: עדכון אחרון").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("שם הספר").performClick()
+        compose.onNodeWithText(readingEpub.title).assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(readingEpub.id, opened?.id) }
     }
 }

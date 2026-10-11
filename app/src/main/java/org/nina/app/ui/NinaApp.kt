@@ -24,7 +24,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
@@ -161,8 +160,8 @@ val LocalCompactHeight = staticCompositionLocalOf { false }
 /** One contextual heading/action row; it replaces each screen's old heading. */
 @Composable internal fun AppToolbar(title: String, titleExpands: Boolean = true,
     navigation: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp).heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp).heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         navigation?.invoke()
         Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
             modifier = (if (titleExpands) Modifier.weight(1f) else Modifier).semantics { heading() })
@@ -186,11 +185,13 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
     onSave: (Book) -> Unit, onRemove: (Book) -> Unit, bottomContentPadding: Dp = 24.dp) {
     val compact = LocalCompactHeight.current
     val fontScale = LocalDensity.current.fontScale
+    val compactTools = compact && fontScale > 1.3f
     var query by rememberSaveable { mutableStateOf("") }
     var statusFilter by rememberSaveable { mutableStateOf("כל המצבים") }
     var formatFilter by rememberSaveable { mutableStateOf("כל הפורמטים") }
     var shelf by rememberSaveable { mutableStateOf("כל המדפים") }
     var filterMenu by remember { mutableStateOf(false) }
+    var toolsMenu by remember { mutableStateOf(false) }
     var viewMenu by remember { mutableStateOf(false) }
     var view by rememberSaveable { mutableIntStateOf(if (compact && fontScale >= 1.5f) 1 else 0) }
     var folderId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -213,13 +214,17 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
         val inlineSearch = allBooks.isNotEmpty() && maxWidth >= 560.dp && fontScale <= 1.3f
         Column {
             AppToolbar("ספרייה", titleExpands = !inlineSearch) {
-                if (inlineSearch) LibrarySearch(query, { query = it }, Modifier.weight(1f))
+                if (compactTools && allBooks.isNotEmpty()) TextButton(onClick = { toolsMenu = true },
+                    modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "כלי הספרייה" }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                    Icon(Icons.Outlined.Tune, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("כלים", style = MaterialTheme.typography.labelLarge)
+                }
+                else if (inlineSearch) LibrarySearch(query, { query = it }, Modifier.weight(1f))
                 else if (allBooks.isNotEmpty()) IconButton(onClick = { showSearch = !showSearch }) { Icon(Icons.Outlined.Search, if (showSearch) "סגירת חיפוש" else "פתיחת חיפוש") }
-                FilledTonalButton(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                    Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(4.dp)); Text("הוספה")
+                TextButton(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                    Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("הוספה", style = MaterialTheme.typography.labelLarge)
                 }
             }
-            if (allBooks.isNotEmpty() && !inlineSearch && showSearch) LibrarySearch(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 24.dp))
+            if (allBooks.isNotEmpty() && !compactTools && !inlineSearch && showSearch) LibrarySearch(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 24.dp))
         }
     }
     if (allBooks.isEmpty()) {
@@ -227,7 +232,7 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
             Icon(Icons.AutoMirrored.Outlined.MenuBook, null, Modifier.size(76.dp), tint = Ink)
             Text("אין ספרים בספרייה", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 24.dp, bottom = 12.dp))
             Text("בחרו קובץ EPUB, PDF, TXT או DOCX, או תיקייה לסריקה", style = MaterialTheme.typography.bodyLarge, color = Quiet)
-            Button(onClick = onAdd, modifier = Modifier.padding(top = 28.dp).heightIn(min = 52.dp)) { Text("הוספת הספר הראשון") }
+            TextButton(onClick = onAdd, modifier = Modifier.padding(top = 20.dp).heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("הוספת הספר הראשון", style = MaterialTheme.typography.labelLarge) }
         }
         return
     }
@@ -237,52 +242,46 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
     val sortNames = listOf("עדכון אחרון", "שם הספר", "מחבר", "התקדמות", "זמן קריאה")
     val viewNames = listOf("כריכות", "רשימה", "תיקיות")
     val visibleCount = if (view == 2 && currentFolder != null) books.count { it.id in currentFolder.descendantBookIds } else books.size
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.Center,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
-            Text(bookCount(visibleCount), style = MaterialTheme.typography.labelLarge, color = Quiet)
+    val filterLabel = when (activeFilters.size) { 0 -> "הכול"; 1 -> activeFilters.first(); else -> "${activeFilters.size} מסננים" }
+    if (!compactTools) {
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            LibraryChoiceControl("סינון", filterLabel, active = activeFilters.isNotEmpty()) { filterMenu = true }
+            LibraryChoiceControl("מיון", sortNames[sort]) { sortMenu = true }
+            LibraryChoiceControl("תצוגה", viewNames[view]) { viewMenu = true }
         }
-        TextButton(onClick = { filterMenu = true }, modifier = Modifier.heightIn(min = 48.dp)) {
-            Icon(Icons.Outlined.FilterList, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp))
-            Text("סינון: ${activeFilters.joinToString(" · ").ifBlank { "הכול" }}")
+        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(bookCount(visibleCount), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Quiet)
+            if (activeFilters.isNotEmpty()) TextButton(onClick = { statusFilter = "כל המצבים"; formatFilter = "כל הפורמטים"; shelf = "כל המדפים" },
+                modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)) { Icon(Icons.Outlined.Close, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("ניקוי סינון", style = MaterialTheme.typography.labelLarge) }
         }
-        Box {
-            TextButton(onClick = { sortMenu = true }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Icon(Icons.AutoMirrored.Outlined.Sort, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp))
-                Text("מיון: ${sortNames[sort]}")
-            }
-            DropdownMenu(sortMenu, { sortMenu = false }) {
-                sortNames.forEachIndexed { index, name -> DropdownMenuItem(text = { Text(name) },
-                    modifier = Modifier.heightIn(min = 48.dp).semantics { selected = sort == index },
-                    leadingIcon = { if (sort == index) Icon(Icons.Outlined.Check, null) },
-                    onClick = { sort = index; sortMenu = false }) }
-            }
-        }
-        Box {
-            TextButton(onClick = { viewMenu = true }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Icon(when (view) { 1 -> Icons.AutoMirrored.Outlined.ViewList; 2 -> Icons.Outlined.FolderOpen; else -> Icons.Outlined.GridView }, null, Modifier.size(20.dp))
-                Spacer(Modifier.width(6.dp)); Text("תצוגה: ${viewNames[view]}")
-            }
-            DropdownMenu(viewMenu, { viewMenu = false }) {
-                viewNames.forEachIndexed { index, name -> DropdownMenuItem(text = { Text(name) },
-                    modifier = Modifier.heightIn(min = 48.dp).semantics { selected = view == index; contentDescription = "תצוגת $name" },
-                    leadingIcon = { if (view == index) Icon(Icons.Outlined.Check, null) },
-                    onClick = { view = index; viewMenu = false }) }
-            }
-        }
-        if (activeFilters.isNotEmpty()) TextButton(onClick = { statusFilter = "כל המצבים"; formatFilter = "כל הפורמטים"; shelf = "כל המדפים" },
-            modifier = Modifier.heightIn(min = 48.dp)) { Text("ניקוי סינון") }
+        if (activeFilters.isNotEmpty()) Text(activeFilters.joinToString(" · "), Modifier.padding(start = 24.dp, end = 24.dp, bottom = 4.dp), style = MaterialTheme.typography.bodySmall)
     }
     HorizontalDivider(Modifier.padding(horizontal = 24.dp), color = Rule)
+    if (toolsMenu) CollectionToolsDialog("כלי הספרייה", "הצגת הספרים", onDismiss = { toolsMenu = false }) {
+        Text(bookCount(visibleCount), style = MaterialTheme.typography.bodyMedium, color = Quiet)
+        LibrarySearch(query, { query = it }, Modifier.fillMaxWidth())
+        LibraryChoiceControl("סינון", filterLabel, Modifier.fillMaxWidth(), active = activeFilters.isNotEmpty(), compact = true) { toolsMenu = false; filterMenu = true }
+        LibraryChoiceControl("מיון", sortNames[sort], Modifier.fillMaxWidth(), compact = true) { toolsMenu = false; sortMenu = true }
+        LibraryChoiceControl("תצוגה", viewNames[view], Modifier.fillMaxWidth(), compact = true) { toolsMenu = false; viewMenu = true }
+        if (activeFilters.isNotEmpty()) Text(activeFilters.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
+        if (query.isNotBlank() || activeFilters.isNotEmpty()) TextButton(onClick = { query = ""; statusFilter = "כל המצבים"; formatFilter = "כל הפורמטים"; shelf = "כל המדפים" }, modifier = Modifier.heightIn(min = 48.dp)) { Text("ניקוי חיפוש וסינון") }
+    }
+    if (sortMenu) NinaChoiceDialog("מיון הספרייה", sortNames, sort,
+        onSelect = { sort = it; sortMenu = false }, onDismiss = { sortMenu = false })
+    if (viewMenu) NinaChoiceDialog("תצוגת הספרייה", viewNames, view,
+        onSelect = { view = it; viewMenu = false }, onDismiss = { viewMenu = false }, optionDescriptions = viewNames.map { "תצוגת $it" })
     if (filterMenu) LibraryFiltersDialog(statusFilter, formatFilter, shelf, shelves,
         onStatus = { statusFilter = it }, onFormat = { formatFilter = it }, onShelf = { shelf = it },
         onClear = { statusFilter = "כל המצבים"; formatFilter = "כל הפורמטים"; shelf = "כל המדפים" }, onDismiss = { filterMenu = false })
     if (view == 2) {
-        LibraryFolderBreadcrumbs(currentFolder, folders, onNavigate = { folderId = it })
+        if (!compactTools) LibraryFolderBreadcrumbs(currentFolder, folders, onNavigate = { folderId = it })
         val bookIds = books.mapTo(hashSetOf()) { it.id }
         val children = folders.filter { it.parentId == folderId && it.descendantBookIds.any { id -> id in bookIds } }.sortedBy { it.name }
         val folderBooks = books.filter { it.id in currentFolder?.bookIds.orEmpty() }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 4.dp, bottom = bottomContentPadding)) {
+            if (compactTools && currentFolder != null) item(key = "folder-breadcrumbs") {
+                LibraryFolderBreadcrumbs(currentFolder, folders, onNavigate = { folderId = it })
+            }
             items(children, key = { "folder:${it.id}" }) { folder ->
                 LibraryFolderRow(folder, folder.descendantBookIds.count { it in bookIds }) { folderId = folder.id }
                 HorizontalDivider(color = Rule)
@@ -302,7 +301,7 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
     } else if (books.isEmpty()) Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(Icons.Outlined.SearchOff, null, Modifier.size(48.dp)); Text("לא נמצאו ספרים", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 16.dp)); TextButton(onClick = { query = ""; statusFilter = "כל המצבים"; formatFilter = "כל הפורמטים"; shelf = "כל המדפים" }) { Text("ניקוי חיפוש וסינון") }
     }
-    else if (view == 0) LazyVerticalGrid(columns = GridCells.Adaptive(155.dp), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = bottomContentPadding, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+    else if (view == 0) LazyVerticalGrid(columns = GridCells.Adaptive(if (fontScale > 1.3f) 180.dp else 136.dp), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = bottomContentPadding, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         items(books, key = { it.id }) { book -> BookTile(book, snapshot, onOpen, onOptions = { menuBookId = it.id }) }
     } else LazyColumn(contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = bottomContentPadding)) { items(books, key = { it.id }) { book ->
         LibraryBookRow(book, snapshot, onOpen) { menuBookId = it.id }; HorizontalDivider()
@@ -326,28 +325,56 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
 
 private fun bookCount(count: Int) = if (count == 1) "ספר אחד" else "$count ספרים"
 
+/** Collection tools move into a scrollable dialog when large text leaves little reading space. */
+@Composable internal fun CollectionToolsDialog(title: String, confirmLabel: String, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp), content = content) },
+        confirmButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text(confirmLabel) } })
+}
+
+@Composable private fun LibraryChoiceControl(label: String, value: String, modifier: Modifier = Modifier,
+    active: Boolean = false, compact: Boolean = false, onClick: () -> Unit) {
+    val icon = when (label) {
+        "סינון" -> Icons.Outlined.FilterList
+        "מיון" -> Icons.AutoMirrored.Outlined.Sort
+        else -> when (value) { "רשימה" -> Icons.AutoMirrored.Outlined.ViewList; "תיקיות" -> Icons.Outlined.FolderOpen; else -> Icons.Outlined.GridView }
+    }
+    Box(modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = "$label: $value" }, contentAlignment = Alignment.CenterStart) {
+        Surface(color = if (active) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent, shape = RoundedCornerShape(6.dp)) {
+            Row(Modifier.heightIn(min = 32.dp).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(icon, null, Modifier.size(18.dp))
+                Text(if (compact) "$label: $value" else if (label == "סינון" && value == "הכול") label else value,
+                    modifier = if (compact) Modifier.weight(1f) else Modifier,
+                    style = MaterialTheme.typography.labelLarge, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = if (compact) 2 else 1, overflow = TextOverflow.Ellipsis)
+                Icon(Icons.Outlined.ExpandMore, null, Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun LibraryFiltersDialog(status: String, format: String, shelf: String, shelves: List<String>,
     onStatus: (String) -> Unit, onFormat: (String) -> Unit, onShelf: (String) -> Unit, onClear: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(onDismissRequest = onDismiss, title = { Text("סינון הספרייה") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("מצב קריאה", style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("מצב קריאה", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp).semantics { heading() })
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 (listOf("כל המצבים") + ReadingStatus.entries.map(::statusLabel)).forEach { name ->
                     LibraryFilter(name, status == name) { onStatus(name) }
                 }
             }
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
-            Text("פורמט", style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("פורמט", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp).semantics { heading() })
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 (listOf("כל הפורמטים") + BookFormat.entries.map { it.name }).forEach { name ->
                     LibraryFilter(name, format == name) { onFormat(name) }
                 }
             }
             if (shelves.isNotEmpty()) {
                 HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                Text("מדף", style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("מדף", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp).semantics { heading() })
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     (listOf("כל המדפים") + shelves).forEach { name -> LibraryFilter(name, shelf == name) { onShelf(name) } }
                 }
             }
@@ -386,38 +413,47 @@ private fun bookCount(count: Int) = if (count == 1) "ספר אחד" else "$count
 }
 
 @Composable private fun LibraryBookRow(book: Book, snapshot: Snapshot, onOpen: (Book) -> Unit, onOptions: (Book) -> Unit) {
-    Row(Modifier.fillMaxWidth().combinedClickable(onClick = { onOpen(book) }, onLongClick = { onOptions(book) }, onLongClickLabel = "אפשרויות הספר").padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.AutoMirrored.Outlined.MenuBook, null, Modifier.size(32.dp)); Spacer(Modifier.width(16.dp))
+    val available = snapshot.sources.any { it.bookId == book.id && it.available }
+    val readProgress = progress(snapshot, book.id)
+    Row(Modifier.fillMaxWidth().combinedClickable(onClick = { onOpen(book) }, onLongClick = { onOptions(book) }, onLongClickLabel = "אפשרויות הספר").padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Surface(Modifier.width(46.dp).height(64.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(4.dp), border = BorderStroke(1.dp, Rule)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Icon(Icons.AutoMirrored.Outlined.MenuBook, null, Modifier.size(22.dp))
+                Text(book.format.name, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(book.title, style = MaterialTheme.typography.titleLarge)
-            Text("${book.author.ifBlank { "מחבר לא ידוע" }} · ${book.format}", style = MaterialTheme.typography.bodyMedium, color = Quiet)
-            Text("${statusLabel(book.status)} · ${(progress(snapshot, book.id) * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
+            Text(book.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(book.author.ifBlank { "מחבר לא ידוע" }, style = MaterialTheme.typography.bodyMedium, color = Quiet)
+            Text("${statusLabel(book.status)}${if (readProgress > 0) " · ${(readProgress * 100).toInt()}%" else ""}", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
+            if (!available) Text("קובץ לא זמין", style = MaterialTheme.typography.bodySmall, color = Quiet)
         }
         IconButton(onClick = { onOptions(book) }) { Icon(Icons.Outlined.MoreHoriz, "אפשרויות ${book.title}") }
     }
 }
 
 @Composable private fun LibrarySearch(query: String, onQuery: (String) -> Unit, modifier: Modifier = Modifier) {
-    OutlinedTextField(query, onQuery, modifier, placeholder = { Text("חיפוש ספר, מחבר או תגית", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        leadingIcon = { Icon(Icons.Outlined.Search, null) }, singleLine = true,
+    OutlinedTextField(query, onQuery, modifier, textStyle = MaterialTheme.typography.bodyMedium, placeholder = { Text("חיפוש ספר, מחבר או תגית", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(20.dp)) }, singleLine = true,
         trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Outlined.Close, "ניקוי חיפוש") } })
 }
 
-@Composable private fun LibraryFilter(title: String, selected: Boolean, icon: ImageVector? = null, onClick: () -> Unit) {
-    Column(Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            icon?.let { Icon(it, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)) }
-            Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, color = if (selected) Ink else Quiet)
+@Composable private fun LibraryFilter(title: String, selected: Boolean, onClick: () -> Unit) {
+    Box(Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick).heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+        Surface(shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, if (selected) Ink else Rule), color = if (selected) Ink else Color.Transparent, contentColor = if (selected) Paper else Ink) {
+            Row(Modifier.heightIn(min = 32.dp).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (selected) { Icon(Icons.Outlined.Check, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)) }
+                Text(title, style = MaterialTheme.typography.labelLarge)
+            }
         }
-        Box(Modifier.padding(top = 6.dp).height(2.dp).width(28.dp).background(if (selected) Ink else Color.Transparent))
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun BookActions(book: Book, snapshot: Snapshot, onDismiss: () -> Unit, onOpen: () -> Unit, onDetails: () -> Unit,
     onStatus: (ReadingStatus) -> Unit, onRemove: () -> Unit) {
-    val sheetHeight = LocalConfiguration.current.screenHeightDp.dp * .5f
+    val sheetHeight = (LocalConfiguration.current.screenHeightDp.dp * .8f).coerceAtMost(680.dp)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Paper,
             dragHandle = null) {
             Column(Modifier.fillMaxWidth().heightIn(max = sheetHeight).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
@@ -435,8 +471,8 @@ private fun bookCount(count: Int) = if (count == 1) "ספר אחד" else "$count
                     item { Text("מצב קריאה", Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = Quiet) }
                     items(ReadingStatus.entries) { status ->
                         Row(Modifier.fillMaxWidth().selectable(selected = book.status == status, role = Role.RadioButton, onClick = { onStatus(status) }).heightIn(min = 48.dp).padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(when (status) { ReadingStatus.NOT_STARTED -> Icons.Outlined.Book; ReadingStatus.READING -> Icons.AutoMirrored.Outlined.MenuBook; ReadingStatus.FINISHED -> Icons.Outlined.DoneAll }, null)
-                            Text(statusLabel(status), Modifier.weight(1f).padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyLarge, fontWeight = if (book.status == status) FontWeight.Bold else FontWeight.Normal)
+                            Icon(when (status) { ReadingStatus.NOT_STARTED -> Icons.Outlined.Book; ReadingStatus.READING -> Icons.AutoMirrored.Outlined.MenuBook; ReadingStatus.FINISHED -> Icons.Outlined.DoneAll }, null, Modifier.size(20.dp))
+                            Text(statusLabel(status), Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = if (book.status == status) FontWeight.Bold else FontWeight.Normal)
                             RadioButton(selected = book.status == status, onClick = null)
                         }
                     }
@@ -447,9 +483,9 @@ private fun bookCount(count: Int) = if (count == 1) "ספר אחד" else "$count
 }
 
 @Composable private fun BookAction(icon: ImageVector, title: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 24.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null)
-        Text(title, Modifier.padding(start = 16.dp), style = MaterialTheme.typography.bodyLarge)
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 24.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(20.dp))
+        Text(title, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -468,16 +504,20 @@ private fun bookCount(count: Int) = if (count == 1) "ספר אחד" else "$count
         }
     }
     Column(Modifier.combinedClickable(onClick = { onOpen(book) }, onLongClick = { onOptions(book) }, onLongClickLabel = "אפשרויות הספר")) {
-        if (cover != null) Image(cover!!, "כריכת ${book.title}", Modifier.fillMaxWidth().aspectRatio(if (LocalCompactHeight.current) 1.12f else .74f).border(1.dp, Rule),
+        if (cover != null) Image(cover!!, "כריכת ${book.title}", Modifier.fillMaxWidth().aspectRatio(if (LocalCompactHeight.current) 1.12f else .8f).background(MaterialTheme.colorScheme.surfaceContainerLow).border(1.dp, Rule),
             contentScale = ContentScale.Fit, colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }))
-        else Column(Modifier.fillMaxWidth().aspectRatio(if (LocalCompactHeight.current) 1.12f else .74f).background(if (book.status == ReadingStatus.READING) Ink else MaterialTheme.colorScheme.surfaceVariant).border(1.dp, Ink).padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Text(book.format.name, style = MaterialTheme.typography.labelSmall, color = if (book.status == ReadingStatus.READING) Color.White else Quiet)
-            Text(book.title, style = MaterialTheme.typography.headlineSmall, maxLines = 5, overflow = TextOverflow.Ellipsis, color = if (book.status == ReadingStatus.READING) Color.White else Ink)
-            Column { HorizontalDivider(color = if (book.status == ReadingStatus.READING) Rule else Ink); Text(book.author.ifBlank { "מחבר לא ידוע" }, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp), color = if (book.status == ReadingStatus.READING) Color.White else Quiet) }
+        else Column(Modifier.fillMaxWidth().aspectRatio(if (LocalCompactHeight.current) 1.12f else .8f).background(MaterialTheme.colorScheme.surfaceContainerLow).border(1.dp, Rule).padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(book.format.name, style = MaterialTheme.typography.labelSmall, color = Quiet)
+            Icon(Icons.AutoMirrored.Outlined.MenuBook, null, Modifier.align(Alignment.CenterHorizontally).size(40.dp), tint = Quiet)
+            Text(book.author.ifBlank { "מחבר לא ידוע" }, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, color = Quiet)
         }
-        if (cover != null) Text(book.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+        Text(book.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(top = 8.dp)) { Text(if (!available) "קובץ לא זמין" else statusLabel(book.status), style = MaterialTheme.typography.labelLarge); Text("${(progress(snapshot, book.id) * 100).toInt()}% נקראו", style = MaterialTheme.typography.bodySmall, color = Quiet) }
+            Column(Modifier.weight(1f)) {
+                Text(statusLabel(book.status), style = MaterialTheme.typography.labelMedium)
+                if (!available) Text("קובץ לא זמין", style = MaterialTheme.typography.bodySmall, color = Quiet)
+                else if (progress(snapshot, book.id) > 0) Text("${(progress(snapshot, book.id) * 100).toInt()}% נקראו", style = MaterialTheme.typography.bodySmall, color = Quiet)
+            }
             IconButton(onClick = { onOptions(book) }) { Icon(Icons.Outlined.MoreHoriz, "אפשרויות ${book.title}") }
         }
         if (progress(snapshot, book.id) > 0) LinearProgressIndicator(progress = { progress(snapshot, book.id).toFloat() }, modifier = Modifier.fillMaxWidth().height(2.dp), color = Ink, trackColor = Rule)

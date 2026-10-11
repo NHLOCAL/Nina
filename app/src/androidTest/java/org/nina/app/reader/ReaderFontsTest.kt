@@ -15,8 +15,6 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
-import androidx.test.espresso.matcher.ViewMatchers.withText
-import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -340,11 +338,7 @@ class ReaderFontsTest {
             }
             compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription("גופן").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithContentDescription("גופן").performClick()
-            awaitCondition {
-                instrumentation.uiAutomation.rootInActiveWindow
-                    ?.findAccessibilityNodeInfosByText("נוטו סריף עברי")?.isNotEmpty() == true
-            }
-            onView(withText("נוטו סריף עברי")).inRoot(isDialog()).perform(click())
+            compose.onNodeWithText("נוטו סריף עברי").performScrollTo().assertIsDisplayed().performClick()
             result.set(JSONObject()); checkFont("noto-serif-hebrew")
             fun checkAnchor() {
               val visible = AtomicReference(false)

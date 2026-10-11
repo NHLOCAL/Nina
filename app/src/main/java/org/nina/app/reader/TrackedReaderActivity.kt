@@ -13,9 +13,11 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
+import android.view.Gravity
 import android.view.View
 import android.view.Window
 import android.widget.EditText
+import android.widget.TextView
 import android.widget.Toast
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
@@ -49,6 +52,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.nina.app.NinaApplication
+import org.nina.app.fonts.FontCatalog
 import org.nina.core.ActiveReadingTracker
 import org.nina.core.AnnotationType
 import org.nina.core.Book
@@ -201,7 +205,7 @@ abstract class TrackedReaderActivity : FragmentActivity() {
 
     protected fun inputSettings() {
         val preferences = getSharedPreferences("reader_inputs", MODE_PRIVATE)
-        showReaderSheet("כפתורים ו־E Ink") {
+        showReaderSheet("בקרי הקריאה", "הקשה, כפתורים ורענון המסך") {
             val settings by repository.settings.collectAsStateWithLifecycle()
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
                 org.nina.app.ui.ReaderInputSettingsContent(preferences, settings, eink.supportedModes,
@@ -220,6 +224,9 @@ abstract class TrackedReaderActivity : FragmentActivity() {
                     }
                 }
             }, subtitle = "חל על הספר הנוכחי בלבד")
+            ReaderAction("רענון המסך", Icons.Outlined.Refresh, {
+                if (!eink.fullRefresh()) toast("בוצע רענון Android; רענון חומרת BOOX אינו זמין")
+            }, subtitle = "ניקוי שאריות של העמוד הקודם")
         }
     }
 
@@ -268,7 +275,9 @@ abstract class TrackedReaderActivity : FragmentActivity() {
                                     { dialog.dismiss(); finish() }
                                 } else null,
                                 backDescription = if (hasParent) "חזרה בתפריט" else "חזרה למסך הקודם",
-                                scrollState = current.scroll, content = current.content)
+                                 scrollState = current.scroll,
+                                 maxHeight = (readerPanelHeight(current) / resources.displayMetrics.density).dp,
+                                 content = current.content)
                         }
                     }
                 }
@@ -276,11 +285,13 @@ abstract class TrackedReaderActivity : FragmentActivity() {
         }
         readerSheetView = sheet
         val height = readerPanelHeight(panel)
-        dialog.setContentView(sheet, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, height))
+        dialog.setContentView(sheet, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
         dialog.behavior.apply {
             isFitToContents = true
             skipCollapsed = true
             maxHeight = height
+            maxWidth = (720 * resources.displayMetrics.density).toInt()
             peekHeight = height
             state = BottomSheetBehavior.STATE_EXPANDED
         }
@@ -296,14 +307,26 @@ abstract class TrackedReaderActivity : FragmentActivity() {
     }
 
     private fun readerPanelHeight(panel: ReaderPanel): Int {
-        val halfScreen = resources.displayMetrics.heightPixels / 2
-        return (if (panel.navigation != null) minOf(halfScreen, (340 * resources.displayMetrics.density).toInt()) else halfScreen).coerceAtLeast(1)
+        val metrics = resources.displayMetrics
+        val configuration = resources.configuration
+        val shortScreen = configuration.screenHeightDp < 500
+        val largeText = configuration.fontScale >= 1.5f
+        val fraction = if (shortScreen || largeText) .88f else .78f
+        val desiredDp = when {
+            panel.navigation == null -> 560
+            largeText -> 520
+            else -> 420
+        }
+        val desired = desiredDp * metrics.density * configuration.fontScale.coerceIn(1f, 1.35f)
+        return minOf(metrics.heightPixels * fraction, desired).toInt().coerceAtLeast(1)
     }
 
     private fun resizeReaderSheet() {
         val panel = readerPanels.lastOrNull() ?: return
         val height = readerPanelHeight(panel)
-        readerSheetView?.let { view -> view.layoutParams = view.layoutParams.apply { this.height = height } }
+        readerSheetView?.let { view -> view.layoutParams = view.layoutParams.apply {
+            this.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        } }
         readerDialog?.behavior?.apply {
             maxHeight = height
             peekHeight = height
@@ -319,11 +342,13 @@ abstract class TrackedReaderActivity : FragmentActivity() {
     }
 
     protected fun showReaderChoices(title: String, choices: List<String>, selected: Int = -1, onChoice: (Int) -> Unit) {
+        val readingFonts = title == "גופן הקריאה" && choices == FontCatalog.choices.map { it.label }
+        val currentSelection = if (readingFonts) FontCatalog.choices.indexOfFirst {
+            it.id == FontCatalog.resolve(repository.settings.value.fontFamily).id
+        } else selected
         showReaderSheet(title) {
-            choices.forEachIndexed { index, label ->
-                ReaderAction(label, if (index == selected) Icons.Outlined.RadioButtonChecked else Icons.Outlined.RadioButtonUnchecked,
-                    { onChoice(index); backReaderSheet() })
-            }
+            ReaderChoiceList(choices, currentSelection, onChoice = { index -> onChoice(index); backReaderSheet() },
+                fontFamily = if (readingFonts) { { index -> FontCatalog.composeFamily(FontCatalog.choices[index].id) } } else null)
         }
     }
 
@@ -333,15 +358,12 @@ abstract class TrackedReaderActivity : FragmentActivity() {
         var value by mutableFloatStateOf(initial)
         val editorRange = minOf(range.start, initial)..maxOf(range.endInclusive, initial)
         showReaderSheet(title, footer = {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.End) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = ::backReaderSheet, modifier = Modifier.heightIn(min = 48.dp)) { Text("ביטול") }
-                Button(onClick = { onApply(value); backReaderSheet() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("החלה") }
+                TextButton(onClick = { onApply(value); backReaderSheet() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("החלה") }
             }
         }) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(format(value), style = MaterialTheme.typography.headlineSmall)
-                Slider(value, { value = it }, valueRange = editorRange, steps = steps, modifier = Modifier.semantics { contentDescription = title })
-            }
+            ReaderValueControl(title, value, editorRange, steps, format) { value = it }
         }
     }
 
@@ -359,20 +381,36 @@ abstract class TrackedReaderActivity : FragmentActivity() {
 
     @Composable
     protected fun ReaderSecondaryTools(onDisplay: () -> Unit, displayLabel: String = "מראה הטקסט") {
-        ReaderAction(displayLabel, Icons.Outlined.Tune, onDisplay,
-            modifier = Modifier.semantics { contentDescription = "אפשרויות תצוגה" })
-        ReaderAction("כפתורים ו־E Ink", Icons.Outlined.TouchApp, ::inputSettings)
-        ReaderAction("רענון המסך", Icons.Outlined.Refresh, {
-            if (!eink.fullRefresh()) toast("בוצע רענון Android; רענון חומרת BOOX אינו זמין")
-        })
+        ReaderToolRows(listOf(
+            ReaderTool(displayLabel, Icons.Outlined.Tune, onDisplay, description = "אפשרויות תצוגה"),
+            ReaderTool("בקרי הקריאה", Icons.Outlined.TouchApp, ::inputSettings),
+        ))
     }
 
+    @OptIn(ExperimentalLayoutApi::class)
     private fun savedMarks() {
         showReaderSheet("הערות וסימניות", book?.title.orEmpty()) { dismiss ->
             val snapshot by repository.state.collectAsStateWithLifecycle()
-            val annotations = snapshot.annotations.filter { it.bookId == bookId && !it.deleted }.sortedByDescending { it.updatedAt }
+            var type by remember { mutableStateOf<AnnotationType?>(null) }
+            val saved = snapshot.annotations.filter { it.bookId == bookId && !it.deleted }.sortedByDescending { it.updatedAt }
+            val annotations = saved.filter { type == null || it.type == type }
+            if (saved.isNotEmpty()) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(null to "הכול", AnnotationType.BOOKMARK to "סימניות", AnnotationType.HIGHLIGHT to "הדגשות", AnnotationType.NOTE to "הערות")
+                    .forEach { (filter, label) ->
+                        FilterChip(selected = type == filter, onClick = { type = filter }, label = { Text(label) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary))
+                    }
+            }
             if (annotations.isEmpty()) {
-                Text("אין עדיין הערות או סימניות בספר הזה", Modifier.padding(24.dp), style = MaterialTheme.typography.bodyLarge)
+                Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (saved.isEmpty()) "הקטעים שלכם מהספר" else "אין פריטים מהסוג הזה", style = MaterialTheme.typography.titleMedium)
+                    Text(if (saved.isEmpty()) "הוסיפו סימנייה למיקום הנוכחי, או סמנו טקסט כדי לשמור הדגשה והערה"
+                        else "בחרו סוג אחר כדי לראות את מה שכבר שמרתם", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             annotations.forEach { item ->
                 val label = when (item.type) {
@@ -404,30 +442,137 @@ abstract class TrackedReaderActivity : FragmentActivity() {
     }
 
     protected fun askText(title: String, action: (String) -> Unit) {
-        val field = EditText(this).apply { setPadding(24, 16, 24, 16); layoutDirection = View.LAYOUT_DIRECTION_RTL }
-        AlertDialog.Builder(this).setTitle(title).setView(field)
-            .setPositiveButton("אישור") { _, _ -> action(field.text.toString()) }.setNegativeButton("ביטול", null).show()
+        val searching = title.contains("חיפוש")
+        val field = EditText(this).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            typeface = FontCatalog.androidTypeface(this@TrackedReaderActivity, FontCatalog.defaultUiFont)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 17f)
+            setTextColor(org.nina.app.ui.Ink.toArgb())
+            setHintTextColor(org.nina.app.ui.Quiet.toArgb())
+            hint = if (searching) "מילה או משפט לחיפוש" else "כתבו כאן את ההערה"
+            contentDescription = if (searching) "טקסט לחיפוש" else title
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or if (searching) 0 else android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            setSingleLine(searching)
+            if (!searching) { minLines = 3; maxLines = 6 }
+            imeOptions = if (searching) android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH else android.view.inputmethod.EditorInfo.IME_ACTION_NONE
+            gravity = Gravity.START or Gravity.TOP
+            setPadding(readerDp(16), readerDp(14), readerDp(16), readerDp(14))
+            minimumHeight = readerDp(56)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(org.nina.app.ui.Paper.toArgb())
+                cornerRadius = readerDp(12).toFloat()
+                setStroke(readerDp(1), org.nina.app.ui.Rule.toArgb())
+            }
+        }
+        val fieldContainer = android.widget.FrameLayout(this).apply {
+            setPadding(readerDp(20), readerDp(4), readerDp(20), readerDp(16))
+            addView(field)
+        }
+        val dialog = AlertDialog.Builder(this).setCustomTitle(readerDialogTitle(title))
+            .setView(fieldContainer)
+            .setPositiveButton(if (searching) "חיפוש" else "שמירת ההערה", null)
+            .setNegativeButton("ביטול", null).create()
+        dialog.show()
+        styleReaderDialog(dialog)
+        val submit = {
+            val text = field.text.toString()
+            if (!searching || text.isNotBlank()) { dialog.dismiss(); action(text) }
+        }
+        val confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        confirm.setOnClickListener { submit() }
+        if (searching) {
+            confirm.isEnabled = false
+            confirm.alpha = .38f
+            field.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {
+                    confirm.isEnabled = !text.isNullOrBlank()
+                    confirm.alpha = if (confirm.isEnabled) 1f else .38f
+                }
+                override fun afterTextChanged(text: android.text.Editable?) {}
+            })
+            field.setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) { submit(); true } else false
+            }
+        }
+        field.requestFocus()
+        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
     }
 
     /** Configure both the popup and each recycled row before their first draw. */
     protected fun showRtlListDialog(title: String, labels: List<String>, onChoice: (Int) -> Unit) {
+        val face = FontCatalog.androidTypeface(this, FontCatalog.defaultUiFont)
         val adapter = object : android.widget.ArrayAdapter<String>(this, android.R.layout.select_dialog_item, labels) {
             override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
                 super.getView(position, convertView, parent).apply {
                     layoutDirection = View.LAYOUT_DIRECTION_RTL
                     textDirection = View.TEXT_DIRECTION_FIRST_STRONG
                     textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                    minimumHeight = readerDp(64)
+                    setPaddingRelative(readerDp(20), readerDp(14), readerDp(20), readerDp(14))
+                    (this as? TextView)?.apply {
+                        typeface = face
+                        setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 17f)
+                        setTextColor(org.nina.app.ui.Ink.toArgb())
+                        setSingleLine(false)
+                        maxLines = Int.MAX_VALUE
+                        ellipsize = null
+                        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    }
                 }
         }
-        val dialog = AlertDialog.Builder(this).setTitle(title).setAdapter(adapter) { _, index -> onChoice(index) }.create()
+        val dialog = AlertDialog.Builder(this).setCustomTitle(readerDialogTitle(title))
+            .setAdapter(adapter) { _, index -> onChoice(index) }.setNegativeButton("חזרה לקריאה", null).create()
         dialog.window?.decorView?.layoutDirection = View.LAYOUT_DIRECTION_RTL
         dialog.create()
         dialog.listView.apply {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             textDirection = View.TEXT_DIRECTION_RTL
             textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            divider = android.graphics.drawable.ColorDrawable(org.nina.app.ui.Rule.toArgb())
+            dividerHeight = readerDp(1)
         }
         dialog.show()
+        styleReaderDialog(dialog)
+    }
+
+    private fun readerDp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun readerDialogTitle(title: String) = TextView(this).apply {
+        text = title
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+        gravity = Gravity.START
+        typeface = FontCatalog.androidTypeface(this@TrackedReaderActivity, FontCatalog.defaultUiFont, 600)
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 20f)
+        setTextColor(org.nina.app.ui.Ink.toArgb())
+        setPadding(readerDp(20), readerDp(20), readerDp(20), readerDp(16))
+        isAccessibilityHeading = true
+    }
+
+    private fun styleReaderDialog(dialog: AlertDialog) {
+        dialog.window?.apply {
+            decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
+                setColor(org.nina.app.ui.Paper.toArgb())
+                cornerRadius = readerDp(16).toFloat()
+            })
+            setDimAmount(.2f)
+            setLayout(minOf(resources.displayMetrics.widthPixels - readerDp(32), readerDp(640)), android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        val face = FontCatalog.androidTypeface(this, FontCatalog.defaultUiFont, 500)
+        listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL).forEach { button ->
+            dialog.getButton(button)?.apply {
+                typeface = face
+                minimumHeight = readerDp(48)
+                isAllCaps = false
+                setTextColor(org.nina.app.ui.Ink.toArgb())
+            }
+        }
     }
 
     protected fun copyText(text: String) {

@@ -9,18 +9,14 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.MotionEvent
 import android.webkit.*
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Code
-import androidx.compose.material.icons.outlined.Contrast
-import androidx.compose.material.icons.outlined.FontDownload
-import androidx.compose.material.icons.outlined.FormatAlignJustify
-import androidx.compose.material.icons.outlined.FormatLineSpacing
-import androidx.compose.material.icons.outlined.SpaceBar
 import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material.icons.outlined.TextDecrease
-import androidx.compose.material.icons.outlined.TextIncrease
-import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.webkit.WebViewCompat
@@ -35,9 +31,10 @@ import org.nina.app.documents.Documents
 import org.nina.app.documents.DocumentContent
 import org.nina.app.reader.TrackedReaderActivity
 import org.nina.app.reader.ReaderJumpControl
-import org.nina.app.reader.ReaderTool
 import org.nina.app.fonts.FontCatalog
 import org.nina.app.fonts.BooxFontWeightGuard
+import org.nina.app.ui.ReadingAppearanceControls
+import org.nina.app.ui.mergeReadingAppearanceChange
 import org.nina.core.*
 import kotlin.math.roundToInt
 
@@ -198,7 +195,11 @@ class TextReaderActivity : TrackedReaderActivity() {
 
     private fun displaySettings() {
         showReaderSheet("מראה הטקסט", "הגדרות משותפות לכל ספרי הטקסט") {
-            readerAppearance()
+            val settings by repository.settings.collectAsStateWithLifecycle()
+            ReadingAppearanceControls(settings, onChange = { next ->
+                update { current -> current.mergeReadingAppearanceChange(settings, next) }
+            }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), showReadingMode = false)
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
             readerTools()
         }
     }
@@ -208,7 +209,7 @@ class TextReaderActivity : TrackedReaderActivity() {
         val s by repository.settings.collectAsStateWithLifecycle()
         org.nina.app.reader.ReaderTextAppearance(FontCatalog.resolve(s.fontFamily).label, s.fontSizeSp.roundToInt(), chooseFont = {
             showReaderChoices("גופן הקריאה", FontCatalog.choices.map { it.label },
-                FontCatalog.choices.indexOfFirst { it.id == s.fontFamily }) { i -> update { it.copy(fontFamily = FontCatalog.choices[i].id) } }
+                FontCatalog.choices.indexOfFirst { it.id == FontCatalog.resolve(s.fontFamily).id }) { i -> update { it.copy(fontFamily = FontCatalog.choices[i].id) } }
         }, decrease = { update { it.copy(fontSizeSp = (it.fontSizeSp - 2).coerceAtLeast(12f)) } },
             increase = { update { it.copy(fontSizeSp = (it.fontSizeSp + 2).coerceAtMost(60f)) } })
     }
@@ -222,14 +223,13 @@ class TextReaderActivity : TrackedReaderActivity() {
     private fun searchDialog() {
         askText("חיפוש ללא ניקוד וטעמים") { query ->
             val matches = HebrewNormalizer.findAll(domText, query).take(200)
-            if (matches.isEmpty()) toast("לא נמצאו תוצאות") else AlertDialog.Builder(this)
-                .setTitle("${matches.size} תוצאות")
-                .setItems(matches.map { match ->
+            if (matches.isEmpty()) toast("לא נמצאו תוצאות") else showRtlListDialog("${matches.size} תוצאות",
+                matches.map { match ->
                     domText.substring((match.start - 24).coerceAtLeast(0), (match.endExclusive + 48).coerceAtMost(domText.length)).replace('\n', ' ')
-                }.toTypedArray()) { _, selected ->
+                }) { selected ->
                     val match = matches[selected]
                     goTo(JSONObject().put("start", match.start).put("end", match.endExclusive).toString())
-                }.show()
+                }
         }
     }
 
@@ -244,33 +244,14 @@ class TextReaderActivity : TrackedReaderActivity() {
 
     @Composable
     private fun readerTools() {
-        val s by repository.settings.collectAsStateWithLifecycle()
-        listOf(
-            ReaderTool("משקל הטקסט", Icons.Outlined.Contrast, {
-                showReaderSlider("משקל הטקסט", s.fontWeight.toFloat(), 100f..900f, steps = 15,
-                    format = { "${FontCatalog.weightLabel(it.roundToInt())} · ${it.roundToInt()}" }) { value -> update { it.copy(fontWeight = value.roundToInt()) } }
-            }),
-            ReaderTool("ריווח שורות", Icons.Outlined.FormatLineSpacing, {
-                showReaderSlider("ריווח שורות", s.lineHeight, 1f..3f, steps = 19,
-                    format = { String.format(java.util.Locale.ROOT, "%.1f", it) }) { value -> update { it.copy(lineHeight = value) } }
-            }),
-            ReaderTool("שוליים", Icons.Outlined.SpaceBar, {
-                showReaderSlider("רוחב השוליים", s.marginsDp.toFloat(), 0f..60f, steps = 29) { value -> update { it.copy(marginsDp = value.roundToInt()) } }
-            }),
-            ReaderTool("יישור הטקסט", Icons.Outlined.FormatAlignJustify, {
-                showReaderChoices("יישור הטקסט", listOf("לפי הכיוון", "יישור מלא", "מרכז"),
-                    listOf("start", "justify", "center").indexOf(s.alignment)) { i -> update { it.copy(alignment = listOf("start", "justify", "center")[i]) } }
-            })
-        ).forEach { tool -> org.nina.app.reader.ReaderAction(tool.label, tool.icon, tool.onClick) }
-        androidx.compose.material3.HorizontalDivider()
         org.nina.app.reader.ReaderAction("כיוון הטקסט בספר הזה", Icons.Outlined.SwapHoriz, {
-            showReaderChoices("כיוון הטקסט בספר הזה", listOf("לפי התוכן", "עברית RTL", "אנגלית LTR"),
+            showReaderChoices("כיוון הטקסט בספר הזה", listOf("לפי התוכן", "מימין לשמאל", "משמאל לימין"),
                 listOf("auto", "rtl", "ltr").indexOf(book?.direction)) { i -> lifecycleScope.launch {
                 book?.let { old -> book = old.copy(direction = listOf("auto", "rtl", "ltr")[i]); repository.updateBook(book!!); initialLocator = currentLocator; displayDocument() }
             } }
-        }, subtitle = "חל על הספר הנוכחי בלבד")
+        }, subtitle = "${when (book?.direction) { "rtl" -> "מימין לשמאל"; "ltr" -> "משמאל לימין"; else -> "לפי התוכן" }} · הספר הנוכחי בלבד")
         if (book?.format == BookFormat.TXT) org.nina.app.reader.ReaderAction("קידוד הטקסט", Icons.Outlined.Code,
-            ::encodingDialog, subtitle = "חל על הקובץ הנוכחי בלבד")
+            ::encodingDialog, subtitle = "$encoding · הקובץ הנוכחי בלבד")
     }
     private fun update(transform: (ReaderSettings) -> ReaderSettings) { lifecycleScope.launch {
         settingsUpdates.withLock {
