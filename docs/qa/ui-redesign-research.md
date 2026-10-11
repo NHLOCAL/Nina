@@ -22,7 +22,7 @@ These sources establish interaction patterns, not proof that another reader's co
 
 Retain Jetpack Compose and Material 3, including their native semantics, focus behavior and platform integration. The redesign changes shared controls, layout, hierarchy and styling rather than introducing a replacement UI library or changing reading engines.
 
-Use neutral paper/ink tokens, flat text actions, 18-20 dp action icons and fine rails. Preserve labels, radio semantics and 48 dp interaction targets without making every control a large outlined tile. Generic Material dynamic color, expressive animation and Roboto defaults do not override Nina's E Ink and Hebrew requirements. Keep API usage compatible with the pinned Compose BOM.
+Use neutral paper/ink tokens, flat text actions, 18-20 dp action icons and flat rails. Preserve labels, radio semantics and 48 dp interaction targets without making every control a large outlined tile. Generic Material dynamic color, expressive animation and Roboto defaults do not override Nina's E Ink and Hebrew requirements. Keep API usage compatible with the pinned Compose BOM.
 
 ## Implemented source mapping
 
@@ -31,14 +31,14 @@ Paths below are relative to `app/src/main/java/org/nina/app/`.
 | Source | Research decision reflected in current code |
 | --- | --- |
 | [ui/NinaTheme.kt](../../app/src/main/java/org/nina/app/ui/NinaTheme.kt) | Neutral paper/ink tokens, stronger control boundaries and a consistent shape and typography system |
-| [ui/NinaControls.kt](../../app/src/main/java/org/nina/app/ui/NinaControls.kt) | Shared searchable 48 dp radio rows, flat icon steppers that reflow, and NinaSlider with a 2 dp rail and 10 dp thumb |
+| [ui/NinaControls.kt](../../app/src/main/java/org/nina/app/ui/NinaControls.kt) | Shared searchable 48 dp radio rows, flat icon steppers that reflow, and NinaSlider with a 4 dp flat rail and a 14 x 22 dp rectangular handle |
 | [ui/NinaApp.kt](../../app/src/main/java/org/nina/app/ui/NinaApp.kt) | Compact wrapping choice strip: 32 dp visible surfaces, 18 dp icons and 48 dp targets; shared sort/view chooser and grouped filtering |
 | [ui/DetailScreens.kt](../../app/src/main/java/org/nina/app/ui/DetailScreens.kt) | Notebook book filtering uses the same searchable chooser |
 | [ui/ReadingAppearanceControls.kt](../../app/src/main/java/org/nina/app/ui/ReadingAppearanceControls.kt) | Bounded Hebrew preview (72 dp text cap, 108 dp with large type), font names in their actual family, flat size steps and expandable layout choices |
 | [TextReaderActivity.kt](../../app/src/main/java/org/nina/app/TextReaderActivity.kt), [reader/EpubReaderActivity.kt](../../app/src/main/java/org/nina/app/reader/EpubReaderActivity.kt), [ui/UtilityScreens.kt](../../app/src/main/java/org/nina/app/ui/UtilityScreens.kt) | Reuse the same appearance controls in reflowable readers and Settings |
-| [reader/ReaderSheets.kt](../../app/src/main/java/org/nina/app/reader/ReaderSheets.kt) | Flat 48 dp action rows; radio choices; thin location rail with on-demand underlined exact entry; narrow/large-text reflow and fixed return header |
+| [reader/ReaderSheets.kt](../../app/src/main/java/org/nina/app/reader/ReaderSheets.kt) | Flat 48 dp action rows; radio choices; flat location rail with on-demand underlined exact entry; narrow/large-text reflow and fixed return header |
 | [reader/TrackedReaderActivity.kt](../../app/src/main/java/org/nina/app/reader/TrackedReaderActivity.kt) | Wrap-content panels with adaptive maximum height, nested Back behavior, text Apply/Cancel actions, saved-mark filters and grouped input settings |
-| [reader/PdfReaderActivity.kt](../../app/src/main/java/org/nina/app/reader/PdfReaderActivity.kt) | Flat PDF actions, selected fit state, crop/contrast previews capped at 120 dp (96 dp on short screens), fine rails and explicit application |
+| [reader/PdfReaderActivity.kt](../../app/src/main/java/org/nina/app/reader/PdfReaderActivity.kt) | Flat PDF actions, selected fit state, crop/contrast previews capped at 120 dp (96 dp on short screens), flat rails and explicit application |
 | [ui/ReaderInputSettings.kt](../../app/src/main/java/org/nina/app/ui/ReaderInputSettings.kt) | Hardware-button and refresh-mode choices reuse the shared selection dialog |
 
 ## Installed skill provenance

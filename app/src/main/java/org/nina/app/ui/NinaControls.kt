@@ -8,7 +8,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
@@ -108,7 +108,7 @@ fun NinaStepper(title: String, value: String, onDecrease: () -> Unit, onIncrease
     }
 }
 
-/** A quiet rail with native drag, keyboard and accessibility behavior. */
+/** A flat rail and rectangular handle with native drag, keyboard and accessibility behavior. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NinaSlider(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier = Modifier,
@@ -116,19 +116,24 @@ fun NinaSlider(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier 
     steps: Int = 0, onValueChangeFinished: (() -> Unit)? = null) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val ink = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-    val rule = MaterialTheme.colorScheme.outlineVariant
+    val rule = MaterialTheme.colorScheme.outline
     Slider(value = value, onValueChange = onValueChange, modifier = modifier.heightIn(min = 48.dp),
         enabled = enabled, valueRange = valueRange, steps = steps, onValueChangeFinished = onValueChangeFinished,
-        thumb = { Box(Modifier.size(10.dp).background(ink, CircleShape)) },
+        thumb = {
+            Box(Modifier.width(14.dp).height(22.dp).background(ink, RoundedCornerShape(2.dp)),
+                contentAlignment = Alignment.Center) {
+                Box(Modifier.width(1.dp).height(10.dp).background(MaterialTheme.colorScheme.surface))
+            }
+        },
         track = { state ->
-            Canvas(Modifier.fillMaxWidth().height(2.dp)) {
+            Canvas(Modifier.fillMaxWidth().height(4.dp)) {
                 val fraction = if (state.valueRange.endInclusive > state.valueRange.start)
                     ((state.value - state.valueRange.start) / (state.valueRange.endInclusive - state.valueRange.start)).coerceIn(0f, 1f) else 0f
                 val start = Offset(if (rtl) size.width else 0f, center.y)
                 val end = Offset(if (rtl) 0f else size.width, center.y)
                 val selected = Offset(size.width * if (rtl) 1f - fraction else fraction, center.y)
-                drawLine(rule, start, end, 2.dp.toPx(), StrokeCap.Round)
-                drawLine(ink, start, selected, 2.dp.toPx(), StrokeCap.Round)
+                drawLine(rule, start, end, 4.dp.toPx(), StrokeCap.Butt)
+                drawLine(ink, start, selected, 4.dp.toPx(), StrokeCap.Butt)
             }
         })
 }
