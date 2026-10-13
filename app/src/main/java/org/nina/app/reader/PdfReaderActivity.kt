@@ -126,7 +126,7 @@ class PdfReaderActivity : TrackedReaderActivity() {
                 }
             }
         }
-        setContentView(LinearLayout(this).apply {
+        setReaderContent(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(pageView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(cropToolbar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -164,7 +164,10 @@ class PdfReaderActivity : TrackedReaderActivity() {
         if (rectangles.isNotEmpty()) put("rectangles", JSONArray().apply { rectangles.forEach { put(rectJson(it)) } })
     }.toString()
 
-    private fun saveViewPosition() = locationChanged(viewPosition(), (page + 1.0) / engine.pageCount.coerceAtLeast(1))
+    private fun saveViewPosition() {
+        locationChanged(viewPosition(), (page + 1.0) / engine.pageCount.coerceAtLeast(1))
+        updateReadingStatus("${page + 1} / ${engine.pageCount}")
+    }
 
     private fun renderCurrentPage(recalculateAutoCrop: Boolean = true) {
         if (!::engine.isInitialized || engine.pageCount == 0 || isDestroyed || pageView.isCropEditing) return

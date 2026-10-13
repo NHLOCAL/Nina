@@ -22,6 +22,8 @@ import org.nina.core.Book
 import org.nina.core.BookFormat
 import org.nina.core.ReadingStatus
 import org.nina.core.Snapshot
+import org.nina.core.FileSource
+import org.nina.core.ReadingPosition
 
 @RunWith(AndroidJUnit4::class)
 class AppHierarchyTest {
@@ -99,5 +101,29 @@ class AppHierarchyTest {
         compose.onNodeWithContentDescription("שם הספר").performClick()
         compose.onNodeWithText(readingEpub.title).assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(readingEpub.id, opened?.id) }
+    }
+
+    @Test fun resumeOpensLatestAvailableUnfinishedBookAndDisappearsDuringSearch() {
+        var opened: Book? = null
+        val finished = unreadPdf.copy(status = ReadingStatus.FINISHED)
+        val snapshot = Snapshot(books = listOf(readingPdf, finished, readingEpub),
+            sources = listOf(FileSource(bookId = readingPdf.id), FileSource(bookId = finished.id)),
+            positions = listOf(ReadingPosition(bookId = readingPdf.id, progression = .4, updatedAt = 1),
+                ReadingPosition(bookId = finished.id, progression = 1.0, updatedAt = 2),
+                ReadingPosition(bookId = readingEpub.id, progression = .2, updatedAt = 3)))
+        compose.setContent {
+            NinaTheme {
+                Column(Modifier.width(600.dp).fillMaxSize()) {
+                    LibraryScreen(snapshot, onOpen = { opened = it }, onDetails = {}, onAdd = {}, search = { emptySet() }, onSave = {}, onRemove = {})
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("המשך קריאה: ${readingPdf.title}").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(readingPdf.id, opened?.id) }
+        compose.onNodeWithContentDescription("פתיחת חיפוש").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput(readingPdf.title)
+        compose.onNodeWithContentDescription("המשך קריאה: ${readingPdf.title}").assertDoesNotExist()
+        compose.onNodeWithContentDescription("ניקוי חיפוש").performClick()
+        compose.onNodeWithContentDescription("המשך קריאה: ${readingPdf.title}").assertIsDisplayed()
     }
 }

@@ -42,7 +42,7 @@ import java.time.format.ResolverStyle
             BookMetadataLabel(book.format.name); BookMetadataLabel(statusLabel(book.status))
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = onOpen, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+            Button(onClick = onOpen, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)) {
                 Icon(Icons.AutoMirrored.Outlined.MenuBook, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(if (progress(snapshot, book.id) > 0) "המשך קריאה" else "פתיחת הספר", style = MaterialTheme.typography.labelLarge)
             }
             TextButton(onClick = { editing = true }, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
@@ -159,7 +159,7 @@ import java.time.format.ResolverStyle
         }
     }
     if (!compactTools) {
-    NotebookSearch(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp))
+    if (all.isNotEmpty()) NotebookSearch(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp))
     if (all.isNotEmpty()) {
         NotebookBookChoice(booksById[bookFilter]?.title ?: "כל הספרים", Modifier.fillMaxWidth().padding(horizontal = 20.dp)) { choosingBook = true }
         Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -190,7 +190,7 @@ import java.time.format.ResolverStyle
                 }
             }
             if (note.quote.isNotBlank()) Text(note.quote, style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(top = 14.dp).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(8.dp)).padding(16.dp))
+                modifier = Modifier.padding(top = 14.dp).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(8.dp)).padding(20.dp))
             if (note.note.isNotBlank()) {
                 Text("ההערה שלי", style = MaterialTheme.typography.labelMedium, color = Quiet, modifier = Modifier.padding(top = 12.dp))
                 Text(note.note, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 4.dp))

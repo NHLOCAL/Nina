@@ -102,7 +102,7 @@ class TextReaderActivity : TrackedReaderActivity() {
                 false
             }
         }
-        setContentView(web)
+        setReaderContent(web)
         loadDocument()
     }
 
@@ -123,7 +123,7 @@ class TextReaderActivity : TrackedReaderActivity() {
         val direction = when (book?.direction) { "ltr" -> "ltr"; "rtl" -> "rtl"; else -> "auto" }
         val family = FontCatalog.cssFamilyStack(settings.fontFamily)
         val align = when (settings.alignment) { "justify" -> "justify"; "center" -> "center"; else -> "start" }
-        val html = """<!doctype html><html lang="he" dir="$direction"><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; font-src 'self'"><style>${FontCatalog.webFontCss()}html{background:#fff;color:#111}body{margin:0;padding:${settings.marginsDp}px;font-family:$family;font-weight:${settings.fontWeight.coerceIn(100, 900)};font-size:${settings.fontSizeSp}px;line-height:${settings.lineHeight};text-align:$align}p{margin:0;margin-block-end:1.25em}h1,h2,h3,h4,h5,h6{line-height:1.3;margin-block-start:1.75em;margin-block-end:0.75em}#text>:first-child{margin-block-start:0}#marks{pointer-events:none;position:absolute;inset:0}#marks div{position:absolute;background:rgba(70,70,70,.18);border-bottom:1px solid #555}::selection{background:#bbb;color:#111}</style></head><body><main id="text">${parsed.html}</main><div id="marks" aria-hidden="true"></div></body></html>"""
+        val html = """<!doctype html><html lang="he" dir="$direction"><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; font-src 'self'"><style>${FontCatalog.webFontCss()}html{background:#fff;color:#111}body{margin:0;padding:${settings.marginsDp}px;font-family:$family;font-weight:${settings.fontWeight.coerceIn(100, 900)};font-size:${settings.fontSizeSp}px;line-height:${settings.lineHeight};text-align:$align}#text{max-width:34em;margin-left:auto;margin-right:auto;overflow-wrap:anywhere}p{margin:0;margin-block-end:1.25em}h1,h2,h3,h4,h5,h6{line-height:1.3;margin-block-start:1.75em;margin-block-end:0.75em}#text>:first-child{margin-block-start:0}#marks{pointer-events:none;position:absolute;inset:0}#marks div{position:absolute;background:rgba(70,70,70,.18);border-bottom:1px solid #555}::selection{background:#bbb;color:#111}</style></head><body><main id="text">${parsed.html}</main><div id="marks" aria-hidden="true"></div></body></html>"""
         pageLoaded = false
         fontGeneration++
         web.loadDataWithBaseURL("https://nina.invalid/", html, "text/html", "UTF-8", null)
@@ -151,7 +151,7 @@ class TextReaderActivity : TrackedReaderActivity() {
 
     private fun saveLocation() {
         if (!pageLoaded) return
-        web.evaluateJavascript("JSON.stringify(Object.assign({scroll:window.scrollY,extent:Math.max(1,document.documentElement.scrollHeight-window.innerHeight)},ninaVisibleAnchor()))") { result ->
+        web.evaluateJavascript("JSON.stringify(Object.assign({scroll:window.scrollY,extent:Math.max(1,document.documentElement.scrollHeight-window.innerHeight),chapter:ninaVisibleChapter()},ninaVisibleAnchor()))") { result ->
             val data = runCatching { JSONObject(decodeString(result)) }.getOrNull() ?: return@evaluateJavascript
             val logical = pinnedAnchor ?: data
             val ratio = if (logical.has("start") && domText.isNotEmpty()) (logical.optInt("start").toDouble() / domText.length).coerceIn(0.0, 1.0)
@@ -160,6 +160,7 @@ class TextReaderActivity : TrackedReaderActivity() {
             if (logical.has("start")) locator.put("start", logical.optInt("start")).put("end", logical.optInt("end", logical.optInt("start") + 1))
                 .put("quote", logical.optString("quote").ifBlank { domText.substring(logical.optInt("start").coerceIn(0, domText.length), (logical.optInt("start") + 80).coerceIn(0, domText.length)) })
             locationChanged(locator.toString(), ratio)
+            updateReadingStatus(chapter = data.optString("chapter"))
         }
     }
 
@@ -304,6 +305,7 @@ class TextReaderActivity : TrackedReaderActivity() {
         private val HELPERS = """
             function ninaRange(start,end){var root=document.getElementById('text'),walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),n,pos=0,r=document.createRange(),a=false;while(n=walker.nextNode()){var last=pos+n.length;if(!a&&start<=last){r.setStart(n,Math.max(0,start-pos));a=true;}if(a&&end<=last){r.setEnd(n,Math.max(0,end-pos));return r;}pos=last;}return null;}
             function ninaGo(a,b){var r=ninaRange(a,b);if(r){window.ninaRestoredAnchor={start:a,end:a+1};var rect=r.getBoundingClientRect();window.scrollTo(0,window.scrollY+rect.top-24);}}
+            function ninaVisibleChapter(){var headings=Array.from(document.querySelectorAll('#text h1,#text h2,#text h3,#text h4,#text h5,#text h6'));var active=headings.filter(function(h){return h.getBoundingClientRect().top<=48;}).pop();return active?active.textContent.trim():'';}
             function ninaVisibleAnchor(){var root=document.getElementById('text'),saved=window.ninaRestoredAnchor;if(saved){var existing=ninaRange(saved.start,saved.end);if(existing){var bounds=existing.getBoundingClientRect();if(bounds.top>=0&&bounds.top<=48)return {start:saved.start,end:saved.end,quote:root.textContent.substring(saved.start,saved.start+64)};}window.ninaRestoredAnchor=null;}var walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),node;while(node=walker.nextNode()){if(!node.textContent.trim())continue;var r=document.createRange();r.selectNodeContents(node);var rects=Array.from(r.getClientRects());for(var rect of rects){if(rect.bottom<=24||rect.top>=window.innerHeight||rect.width<=0)continue;var rtl=getComputedStyle(node.parentElement).direction==='rtl',x=rtl?rect.right-1:rect.left+1,y=Math.max(25,rect.top+rect.height/2),caret=document.caretRangeFromPoint(x,y);if(caret&&root.contains(caret.startContainer)){var prefix=document.createRange();prefix.selectNodeContents(root);prefix.setEnd(caret.startContainer,caret.startOffset);var start=prefix.toString().length;return {start:start,end:start+1,quote:root.textContent.substring(start,start+64)};}}}return {};}
             function ninaSelection(){var s=window.getSelection();if(!s.rangeCount)return {};var selected=s.getRangeAt(0),root=document.getElementById('text');if(!root.contains(selected.startContainer)||!root.contains(selected.endContainer))return {};var r=document.createRange();r.selectNodeContents(root);r.setEnd(selected.startContainer,selected.startOffset);var start=r.toString().length;return {quote:selected.toString(),start:start,end:start+selected.toString().length};}
             function ninaMark(a,b){var r=ninaRange(a,b);if(!r)return;Array.from(r.getClientRects()).forEach(function(rect){var d=document.createElement('div');d.style.cssText='left:'+(rect.left+window.scrollX)+'px;top:'+(rect.top+window.scrollY)+'px;width:'+rect.width+'px;height:'+rect.height+'px';document.getElementById('marks').appendChild(d);});}

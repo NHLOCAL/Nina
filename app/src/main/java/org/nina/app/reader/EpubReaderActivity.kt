@@ -129,7 +129,7 @@ class EpubReaderActivity : TrackedReaderActivity() {
 
     override suspend fun openReader(uri: String) {
         val container = FrameLayout(this).apply { id = containerId; setBackgroundColor(android.graphics.Color.WHITE) }
-        setContentView(container)
+        setReaderContent(container)
         val http = DefaultHttpClient()
         val retriever = AssetRetriever(contentResolver, http)
         val asset = retriever.retrieve(AbsoluteUrl(uri) ?: error("כתובת קובץ לא תקינה"))
@@ -174,6 +174,11 @@ class EpubReaderActivity : TrackedReaderActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { nav.currentLocator.collect { locator ->
                     locationChanged(locator.toJSON().toString(), locator.locations.totalProgression ?: locator.locations.progression ?: 0.0)
+                    fun chapter(links: List<Link>): String? = links.firstNotNullOfOrNull { link ->
+                        if (link.href.toString().substringBefore('#') == locator.href.toString().substringBefore('#')) link.title
+                        else chapter(link.children)
+                    }
+                    updateReadingStatus(chapter = locator.title?.takeIf { it.isNotBlank() } ?: chapter(publication?.tableOfContents.orEmpty()))
                 } }
                 launch { repository.settings.collect { nav.submitPreferences(preferences(it)) } }
             }

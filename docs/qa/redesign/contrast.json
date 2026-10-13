@@ -1,0 +1,26 @@
+[
+  {
+    "role": "primary",
+    "foreground": "#181818",
+    "background": "#ffffff",
+    "ratio": 17.76
+  },
+  {
+    "role": "secondary",
+    "foreground": "#505050",
+    "background": "#ffffff",
+    "ratio": 8.06
+  },
+  {
+    "role": "secondary on quiet surface",
+    "foreground": "#505050",
+    "background": "#f6f6f6",
+    "ratio": 7.46
+  },
+  {
+    "role": "control outline",
+    "foreground": "#929292",
+    "background": "#ffffff",
+    "ratio": 3.11
+  }
+]

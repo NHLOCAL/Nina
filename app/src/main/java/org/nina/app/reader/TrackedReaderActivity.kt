@@ -19,6 +19,9 @@ import android.view.Window
 import android.widget.EditText
 import android.widget.TextView
 import android.widget.Toast
+import android.widget.LinearLayout
+import android.text.TextUtils
+import kotlin.math.roundToInt
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -35,8 +38,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import androidx.activity.ComponentDialog
+import android.widget.FrameLayout
+import android.view.WindowManager
+import android.graphics.drawable.ColorDrawable
 import androidx.activity.OnBackPressedCallback
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -74,6 +79,8 @@ abstract class TrackedReaderActivity : FragmentActivity() {
     private var pendingInteraction = false
     private var saveFailureReported = false
     private var readerReady = false
+    private var readingStatusPosition: TextView? = null
+    private var readingStatusContext: TextView? = null
     private val readerKeysDown = mutableSetOf<Int>()
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -153,6 +160,52 @@ abstract class TrackedReaderActivity : FragmentActivity() {
     }
 
     protected abstract suspend fun openReader(uri: String)
+
+    /** Reserve a small strip below the page so reading information never covers content. */
+    protected fun setReaderContent(content: View) {
+        fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
+        fun label() = TextView(this).apply {
+            typeface = FontCatalog.androidTypeface(this@TrackedReaderActivity, FontCatalog.defaultUiFont)
+            textSize = 12f
+            setTextColor(android.graphics.Color.rgb(80, 80, 80))
+            includeFontPadding = false
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        }
+        readingStatusContext = label()
+        readingStatusPosition = label().apply { textDirection = View.TEXT_DIRECTION_LTR }
+        val status = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            minimumHeight = dp(28)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(4), dp(16), dp(4))
+            setBackgroundColor(android.graphics.Color.WHITE)
+            addView(readingStatusContext, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(readingStatusPosition, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(16) })
+        }
+        setContentView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(content, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(View(this@TrackedReaderActivity).apply { setBackgroundColor(android.graphics.Color.rgb(146, 146, 146)) },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1))
+            addView(status, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        })
+        updateReadingStatus()
+    }
+
+    protected fun updateReadingStatus(position: String = "${(progression * 100).roundToInt()}%", chapter: String? = null) {
+        readingStatusPosition?.let { label ->
+            if (label.text.toString() != position) label.text = position
+            label.contentDescription = "מיקום הקריאה: $position"
+        }
+        val context = chapter?.takeIf { it.isNotBlank() } ?: book?.title.orEmpty()
+        readingStatusContext?.let { label ->
+            if (label.text.toString() != context) label.text = context
+            label.contentDescription = if (chapter.isNullOrBlank()) "הספר: $context" else "פרק: $context"
+        }
+    }
     protected abstract fun turnPage(forward: Boolean)
     protected abstract fun showReaderMenu()
     protected abstract fun openSavedLocator(locator: String)
@@ -245,7 +298,7 @@ abstract class TrackedReaderActivity : FragmentActivity() {
         val scroll: ScrollState = ScrollState(0),
     )
     private val readerPanels = mutableStateListOf<ReaderPanel>()
-    private var readerDialog: BottomSheetDialog? = null
+    private var readerDialog: ComponentDialog? = null
     private var readerSheetView: ComposeView? = null
 
     /** The same bounded sheet keeps its parent page while a setting is edited. */
@@ -264,7 +317,7 @@ abstract class TrackedReaderActivity : FragmentActivity() {
         }
         readerPanels.clear()
         readerPanels.add(panel)
-        val dialog = BottomSheetDialog(this)
+        val dialog = ComponentDialog(this).apply { requestWindowFeature(Window.FEATURE_NO_TITLE); setCanceledOnTouchOutside(true) }
         readerDialog = dialog
         val sheet = ComposeView(this).apply {
             setViewTreeLifecycleOwner(this@TrackedReaderActivity)
@@ -290,16 +343,24 @@ abstract class TrackedReaderActivity : FragmentActivity() {
             }
         }
         readerSheetView = sheet
-        val height = readerPanelHeight(panel)
-        dialog.setContentView(sheet, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
-        dialog.behavior.apply {
-            isFitToContents = true
-            skipCollapsed = true
-            maxHeight = height
-            maxWidth = (720 * resources.displayMetrics.density).toInt()
-            peekHeight = height
-            state = BottomSheetBehavior.STATE_EXPANDED
+        // The WINDOW has bottom gravity before it is attached. No behavior offset,
+        // entry animation or intermediate top-positioned frame is involved.
+        val container = FrameLayout(this).apply {
+            id = com.google.android.material.R.id.design_bottom_sheet
+            addView(sheet, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        }
+        dialog.setContentView(container)
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setDimAmount(.2f)
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            attributes = attributes.apply {
+                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                width = minOf(resources.displayMetrics.widthPixels, (720 * resources.displayMetrics.density).toInt())
+                height = WindowManager.LayoutParams.WRAP_CONTENT
+                windowAnimations = 0
+            }
         }
         dialog.setOnDismissListener {
             if (readerDialog === dialog) { readerDialog = null; readerSheetView = null; readerPanels.clear() }
@@ -329,15 +390,12 @@ abstract class TrackedReaderActivity : FragmentActivity() {
 
     private fun resizeReaderSheet() {
         val panel = readerPanels.lastOrNull() ?: return
-        val height = readerPanelHeight(panel)
         readerSheetView?.let { view -> view.layoutParams = view.layoutParams.apply {
             this.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
         } }
-        readerDialog?.behavior?.apply {
-            maxHeight = height
-            peekHeight = height
-            state = BottomSheetBehavior.STATE_EXPANDED
-        }
+        readerSheetView?.requestLayout()
+        readerDialog?.window?.setLayout(minOf(resources.displayMetrics.widthPixels,
+            (720 * resources.displayMetrics.density).toInt()), WindowManager.LayoutParams.WRAP_CONTENT)
     }
 
     protected fun backReaderSheet() {

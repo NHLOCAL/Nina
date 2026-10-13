@@ -8,6 +8,9 @@ import android.net.Uri
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
+import android.view.inspector.WindowInspector
+import androidx.test.filters.SdkSuppress
+import java.util.concurrent.CopyOnWriteArrayList
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.geometry.Offset
@@ -42,6 +45,34 @@ class ReaderMenuTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val repository get() = (context.applicationContext as NinaApplication).repository
+
+    @Test @SdkSuppress(minSdkVersion = 29)
+    fun firstVisibleMenuFrameIsAlreadyAnchoredAtTheBottom() {
+        withPdf(fixture("hebrew-text.pdf"), deleteFile = true) { _, scenario ->
+            repeat(3) { opening ->
+                val frames = CopyOnWriteArrayList<Pair<Int, Int>>()
+                scenario.onActivity { activity ->
+                    PdfReaderActivity::class.java.getDeclaredMethod("showReaderMenu").apply { isAccessible = true }.invoke(activity)
+                    val root = WindowInspector.getGlobalWindowViews().last {
+                        it.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet) != null }
+                    val sheet = root.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+                    sheet.viewTreeObserver.addOnDrawListener {
+                        if (sheet.alpha > 0f && sheet.isShown) {
+                            val origin = IntArray(2)
+                            val visible = android.graphics.Rect()
+                            sheet.getLocationOnScreen(origin)
+                            root.getWindowVisibleDisplayFrame(visible)
+                            frames.add(origin[1] + sheet.height to visible.bottom)
+                        }
+                    }
+                }
+                compose.waitUntil(10_000) { frames.isNotEmpty() }
+                assertTrue("Opening $opening must never paint a menu at the top before anchoring", frames.all { kotlin.math.abs(it.first - it.second) <= 1 })
+                android.util.Log.i("NinaMenuFrame", "opening=$opening visibleFrames=${frames.size} firstBottom=${frames.first().first} displayBottom=${frames.first().second}")
+                compose.onNodeWithContentDescription("סגירה וחזרה לקריאה").performClick()
+            }
+        }
+    }
 
     private fun children(view: View): Sequence<View> = sequence {
         yield(view)
@@ -81,7 +112,10 @@ class ReaderMenuTest {
                     val origin = IntArray(2)
                     owner.getLocationOnScreen(origin)
                     val visible = android.graphics.Rect()
-                    check(owner.getGlobalVisibleRect(visible))
+                    // A floating bottom window has a nonzero screen origin. Compare
+                    // the slider and its clipping rectangle in the same coordinate space.
+                    check(owner.getLocalVisibleRect(visible))
+                    visible.offset(origin[0], origin[1])
                     val bounds = slider.boundsInRoot
                     val actual = RectF(bounds.left + origin[0], bounds.top + origin[1], bounds.right + origin[0], bounds.bottom + origin[1])
                     check(actual.width() > 0f && actual.height() > 0f && RectF(visible).contains(actual))

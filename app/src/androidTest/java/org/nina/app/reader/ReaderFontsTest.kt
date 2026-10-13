@@ -318,8 +318,24 @@ class ReaderFontsTest {
             } }
             fullyLoaded(result.get(), FontCatalog.resolve(id).cssFamily)
         } }
+        fun checkReadingMeasure() {
+            val measure = AtomicReference(JSONObject())
+            awaitCondition {
+                scenario.onActivity { activity -> children(activity.window.decorView).filterIsInstance<WebView>().first()
+                    .evaluateJavascript("""JSON.stringify((function(){var t=document.getElementById('text'),r=t.getBoundingClientRect();return {width:r.width,left:r.left,right:window.innerWidth-r.right,font:parseFloat(getComputedStyle(t).fontSize),viewport:window.innerWidth,scroll:document.documentElement.scrollWidth};})())""") {
+                        measure.set(decode(it))
+                    }
+                }
+                measure.get().optDouble("width") > 0
+            }
+            val layout = measure.get()
+            assertTrue("Long lines must stay readable on large e-readers", layout.getDouble("width") <= 36 * layout.getDouble("font"))
+            assertEquals("Reading measure must be centered in both directions", layout.getDouble("left"), layout.getDouble("right"), 2.0)
+            assertTrue("Reading must not scroll horizontally", layout.getDouble("scroll") <= layout.getDouble("viewport") + 1)
+        }
         try {
             checkFont("heebo")
+            checkReadingMeasure()
             assertTrue(result.get().optString("text").contains(sample))
             scenario.onActivity { activity -> children(activity.window.decorView).filterIsInstance<WebView>().first()
                 .evaluateJavascript("window.scrollTo(0,1500)", null) }
@@ -360,7 +376,7 @@ class ReaderFontsTest {
               }
             }
             checkAnchor()
-            scenario.recreate(); result.set(JSONObject()); checkFont("noto-serif-hebrew"); checkAnchor()
+            scenario.recreate(); result.set(JSONObject()); checkFont("noto-serif-hebrew"); checkAnchor(); checkReadingMeasure()
         } finally {
             scenario.close()
             runBlocking { repository.updateSettings(previous); repository.removeBook(book.id) }

@@ -1,6 +1,7 @@
 package org.nina.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -41,9 +42,9 @@ fun ReadingAppearanceControls(settings: ReaderSettings, onChange: (ReaderSetting
     val largeType = LocalDensity.current.fontScale >= 1.5f || settings.fontSizeSp > 32f
     val previewTextHeight = if (largeType) 108.dp else 72.dp
     Column(modifier.fillMaxWidth()) {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest, shape = MaterialTheme.shapes.small,
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest, shape = MaterialTheme.shapes.small, border = BorderStroke(1.dp, Rule),
             modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(vertical = 4.dp, horizontal = 8.dp)) {
+            Column(Modifier.padding(vertical = 12.dp, horizontal = 12.dp)) {
                 Text("תצוגה מקדימה", style = MaterialTheme.typography.labelSmall, color = Quiet)
                 Text("לכל ספר יש קצב משלו. עוד שורה, עוד מחשבה, ורגע של שקט בין העמודים.",
                     fontFamily = FontCatalog.composeFamily(font.id), fontSize = settings.fontSizeSp.sp,

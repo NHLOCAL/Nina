@@ -2,6 +2,8 @@ package org.nina.app.reader
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -65,12 +67,12 @@ fun ReaderAction(label: String, icon: ImageVector, onClick: () -> Unit, subtitle
         .background(if (active) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .then(if (active) Modifier.semantics { selected = true } else Modifier)
-        .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+        .heightIn(min = if (subtitle.isNullOrBlank()) 48.dp else 64.dp).padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(icon, null, Modifier.size(20.dp), tint = foreground)
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyMedium, color = foreground,
-                fontWeight = if (active) FontWeight.Medium else FontWeight.Normal)
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
             subtitle?.takeIf { it.isNotBlank() }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else .38f))
@@ -93,34 +95,38 @@ fun ReaderQuickAction(label: String, icon: ImageVector, onClick: () -> Unit, mod
 data class ReaderTool(val label: String, val icon: ImageVector, val onClick: () -> Unit,
     val description: String = label, val enabled: Boolean = true, val active: Boolean = false)
 
-/** Compact action strips replace large cards without shrinking the touch targets. */
+/** One quiet frame groups related actions; separators replace competing button boxes. */
 @Composable
 fun ReaderToolRows(tools: List<ReaderTool>) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-        val largeText = LocalConfiguration.current.fontScale >= 1.5f
+    if (tools.isEmpty()) return
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         val columns = when {
-            largeText || maxWidth < 280.dp -> 1
-            maxWidth >= 560.dp -> minOf(4, tools.size.coerceAtLeast(1))
-            tools.size == 3 && maxWidth >= 420.dp -> 3
-            else -> minOf(2, tools.size.coerceAtLeast(1))
+            LocalConfiguration.current.fontScale >= 1.5f || maxWidth < 420.dp -> 1
+            tools.size == 3 && maxWidth >= 560.dp -> 3
+            else -> minOf(2, tools.size)
         }
-        Column {
-            tools.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    row.forEach { tool ->
-                        val foreground = MaterialTheme.colorScheme.onSurface.copy(alpha = if (tool.enabled) 1f else .38f)
-                        Row(Modifier.weight(1f).fillMaxHeight()
-                            .clickable(enabled = tool.enabled, role = Role.Button, onClick = tool.onClick)
-                            .semantics { contentDescription = tool.description; selected = tool.active }
-                            .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(tool.icon, null, Modifier.size(20.dp), tint = foreground)
-                            Text(tool.label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (tool.active) FontWeight.SemiBold else FontWeight.Normal, color = foreground)
-                            if (tool.active) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = foreground)
+        Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+            Column {
+                tools.chunked(columns).forEachIndexed { rowIndex, row ->
+                    if (rowIndex > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                        row.forEachIndexed { index, tool ->
+                            if (index > 0) VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            val foreground = MaterialTheme.colorScheme.onSurface.copy(alpha = if (tool.enabled) 1f else .38f)
+                            Row(Modifier.weight(1f).fillMaxHeight()
+                                .background(if (tool.active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                                .clickable(enabled = tool.enabled, role = Role.Button, onClick = tool.onClick)
+                                .semantics { contentDescription = tool.description; selected = tool.active }
+                                .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(tool.icon, null, Modifier.size(22.dp), tint = foreground)
+                                Text(tool.label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (tool.active) FontWeight.SemiBold else FontWeight.Medium, color = foreground)
+                                if (tool.active) Icon(Icons.Outlined.Check, null, Modifier.size(18.dp), tint = foreground)
+                            }
                         }
                     }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -319,11 +325,18 @@ internal fun ReaderSheetContent(title: String, subtitle: String, dismiss: () -> 
         Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).navigationBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.size(48.dp)
-                    .semantics { contentDescription = backDescription }) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, Modifier.size(20.dp))
+                if (onBack != null) {
+                    if (backDescription == "חזרה למסך הקודם") TextButton(onClick = onBack,
+                        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = backDescription },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp)); Text("ספרייה", style = MaterialTheme.typography.labelLarge)
+                    } else IconButton(onClick = onBack, modifier = Modifier.size(48.dp)
+                        .semantics { contentDescription = backDescription }) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, Modifier.size(20.dp))
+                    }
                 }
-                Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                     maxLines = if (shortLandscape) 1 else 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() })
                 TextButton(onClick = dismiss, modifier = Modifier.heightIn(min = 48.dp)

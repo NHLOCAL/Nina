@@ -7,3 +7,12 @@ local.properties
 captures/
 *.hprof
 artifacts/
+
+# Generated redesign QA captures and raw output stay local.
+/docs/qa/redesign/*.log
+/docs/qa/redesign/*.mp4
+/docs/qa/redesign/*-results.json
+/docs/qa/redesign/screenshots/*.png
+!/docs/qa/redesign/screenshots/library-7in.png
+!/docs/qa/redesign/screenshots/epub-menu-7in.png
+!/docs/qa/redesign/screenshots/large-text-list-final.png

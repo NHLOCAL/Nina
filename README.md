@@ -7,6 +7,7 @@ Nina is a native Android reading app with a Hebrew, right-to-left interface, des
 ## Features
 
 - Read EPUB, PDF, DOCX and TXT files. EPUB uses Readium, PDF uses PDFium, and DOCX/TXT processing stays on the device.
+- Keep page/percentage and available chapter information visible in a slim reading strip below the page
 - Add files or scan selected folders through Android's Storage Access Framework, keeping source documents unchanged.
 - Browse the library by list, grid or folder, organize shelves, edit metadata and search Hebrew library metadata.
 - Save reading positions, bookmarks, highlights and notes. Choose from six bundled Hebrew reading fonts for EPUB and text documents.

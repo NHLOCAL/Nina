@@ -54,10 +54,13 @@ function Get-Bounds {
 
 function Find-Label {
     param([xml]$Tree, [string]$Label)
-    return $Tree.SelectNodes('//node') | Where-Object {
+    $matches = @($Tree.SelectNodes('//node') | Where-Object {
         $_.GetAttribute('package') -eq $Package -and
         ($_.GetAttribute('text') -eq $Label -or $_.GetAttribute('content-desc') -eq $Label)
-    } | Select-Object -First 1
+    })
+    $visible = $matches | Where-Object { $bounds = Get-Bounds $_; $bounds -and $bounds.Right -gt $bounds.Left -and $bounds.Bottom -gt $bounds.Top } | Select-Object -First 1
+    if ($visible) { return $visible }
+    return $matches | Select-Object -First 1
 }
 
 function Read-Tree {
@@ -67,7 +70,14 @@ function Read-Tree {
         # A failed dump can exit successfully and leave an old XML behind.
         [void](Invoke-Adb @('shell', 'rm', '-f', $remoteXml))
         if (Test-Path -LiteralPath $Destination) { Remove-Item -LiteralPath $Destination -Force }
-        $dumpOutput = Invoke-Adb ($uiDumpArguments + @($remoteXml))
+        try { $dumpOutput = Invoke-Adb ($uiDumpArguments + @($remoteXml)) }
+        catch {
+            # API 30 may terminate the helper after it confirms a freshly written dump.
+            # Parsing the pulled XML below still verifies completeness; no old file is reused.
+            if ($_.Exception.Message -match 'adb exited 137:' -and $_.Exception.Message -match ('dumped to:\s*' + [regex]::Escape($remoteXml))) {
+                $dumpOutput = $_.Exception.Message
+            } else { throw }
+        }
         if ($dumpOutput -match 'null root node returned by UiTestAutomationBridge') {
             if ($attempt -lt 3) { Start-Sleep -Milliseconds 750; continue }
             throw "UI dump failed after 3 attempts for $Destination`: $dumpOutput"
@@ -122,12 +132,15 @@ function Initialize-UiDump {
 }
 
 function Tap-Label {
-    param([xml]$Tree, [string]$Label)
-    $node = Find-Label $Tree $Label
+    param([xml]$Tree, [string]$Label, [System.Xml.XmlElement]$ObservedNode)
+    $node = if ($ObservedNode) { $ObservedNode } else { Find-Label $Tree $Label }
     if (-not $node) { throw "Required navigation label missing: $Label" }
     $target = $node.SelectSingleNode('ancestor-or-self::node[@clickable="true"][1]')
     if (-not $target) { throw "Label has no clickable ancestor: $Label" }
     $bounds = Get-Bounds $target
+    # Some API 30 floating-window parents expose a zero accessibility rectangle
+    # while their visible text child has correct screen bounds. Tap that observed label.
+    if (-not $bounds -or $bounds.Right -le $bounds.Left -or $bounds.Bottom -le $bounds.Top) { $bounds = Get-Bounds $node }
     if (-not $bounds -or $bounds.Right -le $bounds.Left -or $bounds.Bottom -le $bounds.Top) {
         throw "Invalid clickable bounds for $Label"
     }
@@ -204,10 +217,11 @@ function Open-ReaderMenu {
         $_.GetAttribute('package') -eq $Package -and
         ($_.GetAttribute('class') -match 'WebView$' -or
             $_.GetAttribute('content-desc') -eq 'עמוד PDF; לחיצה ארוכה לבחירת טקסט, שתי אצבעות לזום') -and
+        -not $_.SelectSingleNode('ancestor::node[contains(@class,"WebView")]') -and
         (Get-VisibleBounds $_ $Width $Height)
     })
-    # WebView accessibility may expose nested nodes for the same physical surface.
-    # Deduplicate only identical observed bounds; distinct rectangles still fail.
+    # Use the native outer WebView: nested accessibility viewports can differ by a
+    # pixel after the status strip reserves height. Distinct native surfaces still fail.
     $surfaces = @($surfaces | Group-Object { $_.GetAttribute('bounds') } | ForEach-Object { $_.Group[0] })
     if ($surfaces.Count -ne 1) { throw "Expected one distinct visible reader surface, found $($surfaces.Count)" }
     $bounds = Get-VisibleBounds $surfaces[0] $Width $Height
@@ -295,12 +309,14 @@ $matrix = @()
 $profiles = @(
     @{ Id = '6in-poke5'; Width = 1072; Height = 1448 },
     @{ Id = '7in-page'; Width = 1264; Height = 1680 },
-    @{ Id = '7p8in-nova-air2'; Width = 1404; Height = 1872 }
+    @{ Id = '7p8in-nova-air2'; Width = 1404; Height = 1872 },
+    @{ Id = '10p3in-note'; Width = 1404; Height = 1872; Density = 227 }
 )
 foreach ($profile in $profiles) {
     foreach ($rotation in 0, 1) {
         $orientation = if ($rotation -eq 0) { 'portrait' } else { 'landscape' }
-        $matrix += [pscustomobject]@{ Id = "$($profile.Id)-$orientation-dpi300-font1"; Width = $profile.Width; Height = $profile.Height; Rotation = $rotation; Density = 300; FontScale = 1.0 }
+        $profileDensity = if ($profile.Density) { $profile.Density } else { 300 }
+        $matrix += [pscustomobject]@{ Id = "$($profile.Id)-$orientation-dpi$profileDensity-font1"; Width = $profile.Width; Height = $profile.Height; Rotation = $rotation; Density = $profileDensity; FontScale = 1.0 }
     }
 }
 foreach ($rotation in 0, 1) {
@@ -340,7 +356,7 @@ try {
             $scale = $case.FontScale.ToString('0.#', [Globalization.CultureInfo]::InvariantCulture)
             [void](Invoke-Adb @('shell', 'settings', 'put', 'system', 'font_scale', $scale))
             [void](Invoke-Adb @('shell', 'am', 'force-stop', $Package))
-            [void](Invoke-Adb @('shell', 'am', 'start', '-W', '-n', "$Package/.MainActivity"))
+            [void](Invoke-Adb @('shell', 'am', 'start', '-W', '-f', '0x10008000', '-n', "$Package/.MainActivity"))
             Start-Sleep -Milliseconds $SettleMilliseconds
             $pixelWidth = if ($case.Rotation -eq 0) { $case.Width } else { $case.Height }
             $pixelHeight = if ($case.Rotation -eq 0) { $case.Height } else { $case.Width }
@@ -378,12 +394,19 @@ try {
                 }
                 $bookTree = Read-VisibleLabel "$($case.Id)-reader-book" $ReaderBookTitle $pixelWidth $pixelHeight
                 $bookMatches = @($bookTree.SelectNodes('//node') | Where-Object {
-                    $_.GetAttribute('package') -eq $Package -and $_.GetAttribute('text') -eq $ReaderBookTitle
+                    $_.GetAttribute('package') -eq $Package -and $_.GetAttribute('text') -eq $ReaderBookTitle -and
+                    $_.SelectSingleNode('ancestor::node[@clickable="true" and @long-clickable="true"]')
                 })
                 if ($bookMatches.Count -ne 1) { throw 'ReaderBookTitle must identify exactly one visible library book' }
-                Tap-Label $bookTree $ReaderBookTitle
+                Tap-Label $bookTree $ReaderBookTitle $bookMatches[0]
                 Assert-ReaderActivity
                 $reader = Capture-Screen "$($case.Id)-reader" @() $pixelWidth $pixelHeight
+                $readingPosition = $reader.Tree.SelectSingleNode('//node[starts-with(@content-desc,"מיקום הקריאה: ")]')
+                $readingContext = $reader.Tree.SelectSingleNode('//node[starts-with(@content-desc,"פרק: ") or starts-with(@content-desc,"הספר: ")]')
+                if (-not (Get-VisibleBounds $readingPosition $pixelWidth $pixelHeight) -or
+                    -not (Get-VisibleBounds $readingContext $pixelWidth $pixelHeight)) {
+                    throw 'Persistent reading status must show position and book/chapter inside the display'
+                }
                 $screens += $reader | Select-Object Image, Xml, PixelWidth, PixelHeight, Checks
                 Open-ReaderMenu $reader.Tree $pixelWidth $pixelHeight
                 $menu = Capture-Screen "$($case.Id)-reader-menu" @($ReaderBookTitle, 'סגירה וחזרה לקריאה', 'בחירת מיקום מדויק') $pixelWidth $pixelHeight
@@ -524,8 +547,8 @@ try {
         { if ($sizeOverride) { [void](Invoke-Adb @('shell', 'wm', 'size', $sizeOverride)) } else { [void](Invoke-Adb @('shell', 'wm', 'size', 'reset')) } },
         { if ($densityOverride) { [void](Invoke-Adb @('shell', 'wm', 'density', $densityOverride)) } else { [void](Invoke-Adb @('shell', 'wm', 'density', 'reset')) } },
         { Restore-Setting 'font_scale' $originalState.FontScale },
-        { Restore-Setting 'user_rotation' $originalState.UserRotation },
-        { Restore-Setting 'accelerometer_rotation' $originalState.AccelerometerRotation }
+        { Restore-Setting 'accelerometer_rotation' $originalState.AccelerometerRotation },
+        { Start-Sleep -Milliseconds 500; Restore-Setting 'user_rotation' $originalState.UserRotation }
     )
     foreach ($restoreAction in $restoreActions) {
         try { & $restoreAction } catch { $restoreErrors.Add($_.Exception.Message) }

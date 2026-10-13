@@ -35,6 +35,7 @@ import kotlinx.serialization.decodeFromString
 import org.nina.app.backup.BackupOptions
 import org.nina.core.*
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable fun StatisticsScreen(snapshot: Snapshot, onExport: () -> Unit) {
     var period by rememberSaveable { mutableStateOf("שבוע") }; var group by rememberSaveable { mutableStateOf("ספר") }
     val now = LocalDate.now(); val zone = ZoneId.systemDefault()
@@ -49,13 +50,39 @@ import org.nina.core.*
     PageHeading("סטטיסטיקות", "") { TextButton(onClick = onExport, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "ייצוא דוח למחשב" }) { Icon(Icons.Outlined.FileDownload, null); Spacer(Modifier.width(6.dp)); Text("ייצוא") } }
     LazyColumn(contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
         item {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("יום", "שבוע", "חודש", "שנה", "הכול").forEach { name -> FilterChip(period == name, { period = name }, label = { Text(name) }) } }
-            Text(duration(sessions.sumOf { it.activeMillis }), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
-            Text("זמן קריאה פעיל · $period", style = MaterialTheme.typography.bodyMedium, color = Quiet)
-            HorizontalDivider(Modifier.padding(vertical = 20.dp), color = Ink)
-            KeyValue("מפגשי קריאה", sessions.size.toString()); KeyValue("ימים פעילים", activeDays.toString())
-            KeyValue("ספרים שהתחילו", snapshot.books.count { it.status != ReadingStatus.NOT_STARTED }.toString()); KeyValue("ספרים שהושלמו", snapshot.books.count { it.status == ReadingStatus.FINISHED }.toString())
-            HorizontalDivider(Modifier.padding(vertical = 20.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("יום", "שבוע", "חודש", "שנה", "הכול").forEach { name -> StatisticsChoice(name, period == name) { period = name } } }
+            Surface(color = Paper, contentColor = Ink, border = BorderStroke(1.dp, Ink), shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 16.dp)) {
+                Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("זמן קריאה פעיל · $period", style = MaterialTheme.typography.bodyMedium)
+                    Text(duration(sessions.sumOf { it.activeMillis }), style = MaterialTheme.typography.headlineLarge)
+                    if (sessions.isEmpty()) Text("נתוני הקריאה יופיעו כאן אחרי שתתחילו לקרוא", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val columns = if (maxWidth >= 400.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale < 1.5f) 2 else 1
+                val metrics = listOf("מפגשי קריאה" to sessions.size.toString(), "ימים פעילים" to activeDays.toString(),
+                    "ספרים שהתחילו" to snapshot.books.count { !it.hidden && it.status != ReadingStatus.NOT_STARTED }.toString(),
+                    "ספרים שהושלמו" to snapshot.books.count { !it.hidden && it.status == ReadingStatus.FINISHED }.toString())
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    metrics.chunked(columns).forEachIndexed { rowIndex, row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            row.forEachIndexed { index, (label, value) ->
+                                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.small,
+                                    modifier = Modifier.weight(1f)) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(value, style = MaterialTheme.typography.headlineMedium)
+                                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                                        Text(if (rowIndex * columns + index >= 2) "בכל הספרייה" else "בתקופה שנבחרה",
+                                            style = MaterialTheme.typography.bodySmall, color = Quiet)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 24.dp))
             Text("השבוע האחרון", style = MaterialTheme.typography.headlineSmall)
             val days = (6 downTo 0).map { now.minusDays(it.toLong()) }
             val totals = days.map { day -> snapshot.sessions.filter { Instant.ofEpochMilli(it.startedAt).atZone(zone).toLocalDate() == day }.sumOf { it.activeMillis } }
@@ -70,7 +97,7 @@ import org.nina.core.*
             Text("דקות פעילות בכל יום", style = MaterialTheme.typography.bodySmall, color = Quiet, modifier = Modifier.padding(top = 8.dp))
             HorizontalDivider(Modifier.padding(vertical = 24.dp))
             Text("חלוקה לפי $group", style = MaterialTheme.typography.headlineSmall)
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("ספר", "מחבר", "מדף", "תגית", "פורמט").forEach { label -> FilterChip(group == label, { group = label }, label = { Text(label) }) } }
+            FlowRow(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("ספר", "מחבר", "מדף", "תגית", "פורמט").forEach { label -> StatisticsChoice(label, group == label) { group = label } } }
             if (group == "מדף" || group == "תגית") Text("ספר המשויך למספר קבוצות נכלל בכל אחת מהן", style = MaterialTheme.typography.bodySmall, color = Quiet)
             if (groups.isEmpty()) Text("אין נתוני קריאה בתקופה שנבחרה", style = MaterialTheme.typography.bodyLarge, color = Quiet, modifier = Modifier.padding(vertical = 20.dp))
         }
@@ -81,6 +108,13 @@ import org.nina.core.*
         }
         item { OutlinedButton(onClick = onExport, Modifier.fillMaxWidth().padding(top = 20.dp)) { Text("שמירת דוח HTML למחשב") }; Text("הדוח אינו כולל הערות או הדגשות", style = MaterialTheme.typography.bodySmall, color = Quiet, modifier = Modifier.padding(top = 8.dp)) }
     }
+}
+
+@Composable private fun StatisticsChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(selected, onClick, label = { Text(label) },
+        leadingIcon = if (selected) { { Icon(Icons.Outlined.Check, null, Modifier.size(18.dp)) } } else null,
+        border = BorderStroke(1.dp, if (selected) Ink else Rule),
+        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Ink, selectedLabelColor = Paper, selectedLeadingIconColor = Paper))
 }
 
 @Composable fun SettingsScreen(snapshot: Snapshot, activity: MainActivity) {
@@ -183,21 +217,24 @@ private fun conflictPreview(operation: SyncOperation): String {
 }
 
 @Composable private fun SettingsSection(title: String) {
-    Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Quiet,
-        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() })
+    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = Ink,
+        modifier = Modifier.padding(top = 24.dp, bottom = 12.dp).semantics { heading() })
 }
 
 @Composable private fun SettingsAction(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String,
     navigation: Boolean = true, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 56.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 80.dp).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.small) {
+            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(24.dp)) }
+        }
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Quiet, modifier = Modifier.padding(top = 2.dp))
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Quiet, modifier = Modifier.padding(top = 4.dp))
         }
         if (navigation) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Quiet)
     }
-    HorizontalDivider(color = Rule)
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable fun ReaderPreferences(settings: ReaderSettings, onDismiss: () -> Unit, onSave: (ReaderSettings) -> Unit) {

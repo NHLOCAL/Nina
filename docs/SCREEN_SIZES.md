@@ -1,12 +1,13 @@
 # Screen-size validation
 
-The emulator matrix checks Android layout behavior for three BOOX display geometries. Pixel resolution and physical pixel density come from manufacturer specifications:
+The emulator matrix checks Android layout behavior for four BOOX display geometries. Pixel resolution and physical pixel density come from manufacturer specifications:
 
 | Profile | Diagonal | Portrait pixels | Physical density | Source |
 | --- | --- | --- | --- | --- |
 | BOOX Poke5 | 6 inches | 1072 x 1448 | 300 PPI | [Official BOOX specifications](https://shop.boox.com/en-ca/products/poke5) |
 | BOOX Page | 7 inches | 1264 x 1680 | 300 PPI | [Official BOOX specifications](https://shop.boox.com/en-au/products/page) |
 | BOOX Nova Air2 | 7.8 inches | 1404 x 1872 | 300 PPI | [Official BOOX specifications](https://shop.boox.com/products/novaair2) |
+| BOOX Note Air2 | 10.3 inches | 1404 x 1872 | 227 PPI | [Official BOOX specifications](https://shop.boox.com/en-ca/products/noteair2) |
 
 Physical PPI and Android logical DPI are distinct. Android lays out ordinary controls with `dp = pixels * 160 / logicalDpi`; font scale additionally affects text. Setting emulator density to 300 does not establish that a BOOX device uses 300 logical DPI. The matrix varies Page logical density to cover different display-size settings and firmware configurations.
 
@@ -20,14 +21,15 @@ Build and install the current APK first. With PowerShell 7 and the API 30 emulat
 
 The script refuses non-emulator serials and verifies `ro.kernel.qemu=1`. It saves original size/density overrides, rotation settings and font scale before changing anything. A `finally` block restores those exact values, including deletion of originally absent settings, and records a post-restore comparison.
 
-The bounded matrix has 18 scenarios:
+The current matrix has 20 scenarios:
 
-- All three profiles in portrait and landscape at logical DPI 300 and font scale 1
+- Poke5, Page and Nova Air2 in portrait and landscape at logical DPI 300 and font scale 1
+- Note Air2 in portrait and landscape at logical DPI 227 and font scale 1
 - Page at font scale 1.5 and 2 in both orientations
 - Page at logical DPI 240, 320 and 480 in both orientations
 - Page at logical DPI 480 combined with font scale 2 in both orientations
 
-Each passing scenario captures library, settings and typography-dialog screenshots and UI XML. A failed control check preserves that screen's capture and stops navigation for that scenario. Navigation taps use bounds from the current UI tree. Assertions check screenshot resolution/orientation and required Hebrew control labels with positive bounds inside the display. They do not prove that every glyph wraps correctly; selected screenshots require visual inspection.
+Each passing scenario captures library, settings and typography-dialog screenshots and UI XML. A failed control check preserves that screen's capture and stops navigation for that scenario. Navigation taps use bounds from the current UI tree. Assertions check screenshot resolution/orientation and required Hebrew control labels with positive bounds inside the display. When a reader is requested, the script also checks that the persistent position and book/chapter labels are visible inside the display. These assertions do not prove that every glyph wraps correctly; selected screenshots require visual inspection.
 
 Artifacts are saved under `artifacts/qa/sizes/`. `original-state.json` records the recovery configuration; `results.json` records scenario results, APK SHA256, device API level and restoration evidence. A subset can be repeated with `-Scenario`, using exact IDs from `results.json`.
 
@@ -65,3 +67,7 @@ Per-scenario measurements and brand bounds are retained in [header-measurements.
 The script verified exact restoration after the full pass and every bounded follow-up: physical size `1080x2340` with no size override, physical density `440` with no density override, `font_scale=1.0`, `user_rotation=0`, and `accelerometer_rotation=0`. All five post-run values match each run's saved pre-run state; every report has `StateRestoredExactly=true` and an empty restoration-error list. The root's temporary `secure immersive_mode_confirmations` value was separately restored to its original empty string after the full pass and remains empty after the follow-ups.
 
 These simulations do not establish physical BOOX compatibility, E Ink refresh quality, hardware-button behavior or real-device reading performance. They do not verify Google OAuth configuration or ARM hardware execution.
+
+## October 2026 interface refurbishment
+
+See [e-reader redesign verification](qa/ereader-redesign.md) for the current APK and real emulator captures. This record supersedes older interface/header descriptions for the redesigned app; the historical runs below still describe their original APKs. The added 10.3-inch profile uses 227 logical DPI as one simulation setting, not as a confirmed firmware default.

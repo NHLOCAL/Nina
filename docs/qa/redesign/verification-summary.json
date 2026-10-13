@@ -1,0 +1,151 @@
+{
+  "date": "2026-10-13",
+  "unit_tests": {
+    "core": 57,
+    "app": 18,
+    "failed": 0
+  },
+  "instrumentation": {
+    "selected": 39,
+    "passed": 37,
+    "optional_external_fixtures_skipped": 2,
+    "failed": 0
+  },
+  "scenarios": [
+    {
+      "scenario": {
+        "Id": "6in-poke5-portrait-dpi300-font1",
+        "Width": 1072,
+        "Height": 1448,
+        "Rotation": 0,
+        "Density": 300,
+        "FontScale": 1.0
+      },
+      "passed": true,
+      "captures": 18,
+      "stages": [
+        "library/settings/appearance checks",
+        "reader-only recheck with explicit grid-book selection"
+      ]
+    },
+    {
+      "scenario": {
+        "Id": "7in-page-portrait-dpi300-font1",
+        "Width": 1264,
+        "Height": 1680,
+        "Rotation": 0,
+        "Density": 300,
+        "FontScale": 1.0
+      },
+      "passed": true,
+      "captures": 18,
+      "stages": [
+        "library/settings/appearance checks",
+        "reader-only recheck with explicit grid-book selection"
+      ]
+    },
+    {
+      "scenario": {
+        "Id": "7in-page-landscape-dpi300-font1",
+        "Width": 1264,
+        "Height": 1680,
+        "Rotation": 1,
+        "Density": 300,
+        "FontScale": 1.0
+      },
+      "passed": true,
+      "captures": 17,
+      "stages": [
+        "full library, settings and reader pass"
+      ]
+    },
+    {
+      "scenario": {
+        "Id": "7p8in-nova-air2-portrait-dpi300-font1",
+        "Width": 1404,
+        "Height": 1872,
+        "Rotation": 0,
+        "Density": 300,
+        "FontScale": 1.0
+      },
+      "passed": true,
+      "captures": 18,
+      "stages": [
+        "library/settings/appearance checks",
+        "reader-only recheck with explicit grid-book selection"
+      ]
+    },
+    {
+      "scenario": {
+        "Id": "10p3in-note-portrait-dpi227-font1",
+        "Width": 1404,
+        "Height": 1872,
+        "Rotation": 0,
+        "Density": 227,
+        "FontScale": 1.0
+      },
+      "passed": true,
+      "captures": 18,
+      "stages": [
+        "library/settings/appearance checks",
+        "reader-only recheck with explicit grid-book selection"
+      ]
+    },
+    {
+      "scenario": {
+        "Id": "10p3in-note-landscape-dpi227-font1",
+        "Width": 1404,
+        "Height": 1872,
+        "Rotation": 1,
+        "Density": 227,
+        "FontScale": 1.0
+      },
+      "passed": true,
+      "captures": 17,
+      "stages": [
+        "full library, settings and reader pass"
+      ]
+    },
+    {
+      "scenario": {
+        "Id": "7in-page-portrait-dpi300-font2",
+        "Width": 1264,
+        "Height": 1680,
+        "Rotation": 0,
+        "Density": 300,
+        "FontScale": 2.0
+      },
+      "passed": true,
+      "captures": 17,
+      "stages": [
+        "full library, settings and reader pass"
+      ]
+    },
+    {
+      "scenario": {
+        "Id": "7in-page-landscape-dpi300-font2",
+        "Width": 1264,
+        "Height": 1680,
+        "Rotation": 1,
+        "Density": 300,
+        "FontScale": 2.0
+      },
+      "passed": true,
+      "captures": 17,
+      "stages": [
+        "full library, settings and reader pass"
+      ]
+    }
+  ],
+  "captures": 140,
+  "state_restored_exactly": true,
+  "matrix_apk_sha256": "7CFA4D70FA1845501CA1B682B1C680A5A253B21F57C1EC59040EC9A273554E54",
+  "delivered_apk_sha256": "2B6F6305B44F431F96B25C62C675907ED99C39B3A5C0E1805BC2DF63EFAECC93",
+  "bounded_followup": {
+    "change": "Adaptive list thumbnail dimensions prevent EPUB format label clipping at 200 percent text",
+    "unit_tests_passed": 75,
+    "focused_device_tests_passed": 2,
+    "screenshot": "screenshots/large-text-list-final.png",
+    "reader_and_cover_grid_changes": false
+  }
+}
