@@ -353,7 +353,7 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
         val showResume = resumeBook != null && !compact && fontScale <= 1.3f && query.isBlank() && activeFilters.isEmpty()
         LazyVerticalGrid(columns = GridCells.Adaptive(if (fontScale > 1.3f) 180.dp else if (maxWidth >= 480.dp) 156.dp else 136.dp), modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = bottomContentPadding, top = 20.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         if (showResume) item(key = "continue-reading", span = { GridItemSpan(maxLineSpan) }) {
-            ContinueReading(resumeBook!!, snapshot) { onOpen(resumeBook) }
+            ContinueReading(resumeBook) { onOpen(resumeBook) }
         }
         items(books, key = { it.id }) { book -> BookTile(book, snapshot, onOpen, onOptions = { menuBookId = it.id }) }
         }
@@ -377,17 +377,17 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
     }
 }
 
-@Composable private fun ContinueReading(book: Book, snapshot: Snapshot, onOpen: () -> Unit) {
+@Composable private fun ContinueReading(book: Book, onOpen: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, border = BorderStroke(1.dp, Ink), shape = MaterialTheme.shapes.medium) {
         Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen)
             .semantics { contentDescription = "המשך קריאה: ${book.title}" }.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Icon(Icons.AutoMirrored.Outlined.MenuBook, null, Modifier.size(28.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("חוזרים לקרוא", style = MaterialTheme.typography.labelMedium, color = Quiet)
+                Text("המשך מאיפה שהפסקת", style = MaterialTheme.typography.labelMedium, color = Quiet,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(book.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text("${(progress(snapshot, book.id) * 100).toInt()}% נקראו", style = MaterialTheme.typography.bodySmall, color = Quiet)
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(24.dp))
         }
