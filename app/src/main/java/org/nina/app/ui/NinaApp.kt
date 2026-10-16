@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
@@ -58,7 +59,8 @@ val LocalCompactHeight = staticCompositionLocalOf { false }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun NinaApp(activity: MainActivity) {
-    val snapshot by activity.repository.state.collectAsStateWithLifecycle()
+    val loadedSnapshot by activity.repository.loadedState.collectAsStateWithLifecycle()
+    val snapshot = loadedSnapshot ?: Snapshot()
     val message by activity.message.collectAsStateWithLifecycle()
     val incoming by activity.incomingBackup.collectAsStateWithLifecycle()
     val restoring by activity.restoring.collectAsStateWithLifecycle()
@@ -100,7 +102,7 @@ val LocalCompactHeight = staticCompositionLocalOf { false }
                         else destinationState.SaveableStateProvider(destination) { when (destination) {
                             0 -> LibraryScreen(snapshot, onOpen = { activity.openBook(it) }, onDetails = { detailId = it.id }, onAdd = { addMenu = true }, search = { activity.repository.searchBooks(it) },
                                 onSave = { book -> scope.launch { activity.repository.updateBook(book) } }, onRemove = { book -> scope.launch { activity.repository.removeBook(book.id); activity.message.value = "הספר הוסר מהספרייה" } },
-                                bottomContentPadding = if (scan != null) 104.dp else 24.dp)
+                                bottomContentPadding = if (scan != null) 104.dp else 24.dp, loaded = loadedSnapshot != null)
                             1 -> NotebookScreen(snapshot, onOpen = { book, annotation -> activity.openBook(book, annotation.locator) }, onSave = { scope.launch { activity.repository.updateAnnotation(it) } }, onExport = { activity.includeAnnotations = true; activity.export(it) })
                             2 -> StatisticsScreen(snapshot) { activity.includeAnnotations = false; activity.export("report") }
                             3 -> SettingsScreen(snapshot, activity)
@@ -222,7 +224,7 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable internal fun LibraryScreen(snapshot: Snapshot, onOpen: (Book) -> Unit, onDetails: (Book) -> Unit, onAdd: () -> Unit, search: suspend (String) -> Set<String>,
-    onSave: (Book) -> Unit, onRemove: (Book) -> Unit, bottomContentPadding: Dp = 24.dp) {
+    onSave: (Book) -> Unit, onRemove: (Book) -> Unit, bottomContentPadding: Dp = 24.dp, loaded: Boolean = true) {
     val compact = LocalCompactHeight.current
     val fontScale = LocalDensity.current.fontScale
     val compactTools = compact && fontScale > 1.3f
@@ -267,6 +269,8 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
             if (allBooks.isNotEmpty() && !compactTools && !inlineSearch && showSearch) LibrarySearch(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 24.dp))
         }
     }
+    // Before the first database read, paint a blank page instead of the empty state (no spinner on E Ink).
+    if (!loaded) { Box(Modifier.fillMaxSize().testTag("library-loading")); return }
     if (allBooks.isEmpty()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon(Icons.AutoMirrored.Outlined.MenuBook, null, Modifier.size(76.dp), tint = Ink)

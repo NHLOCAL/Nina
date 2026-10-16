@@ -19,7 +19,9 @@ class NinaRepository(private val context: Context, databaseName: String = "nina.
     private val preferences = context.getSharedPreferences("nina-device", Context.MODE_PRIVATE)
     val deviceId: String = preferences.getString("deviceId", null) ?: UUID.randomUUID().toString().also { preferences.edit().putString("deviceId", it).commit() }
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = false }
-    val state: StateFlow<Snapshot> = dao.observeRecords().map { decode(it) }.stateIn(scope, SharingStarted.Eagerly, Snapshot())
+    /** Null until the first database read finishes, so screens can tell "still loading" from "empty". */
+    val loadedState: StateFlow<Snapshot?> = dao.observeRecords().map<List<StoredRecord>, Snapshot?> { decode(it) }.stateIn(scope, SharingStarted.Eagerly, null)
+    val state: StateFlow<Snapshot> = loadedState.map { it ?: Snapshot() }.stateIn(scope, SharingStarted.Eagerly, Snapshot())
     val settings: StateFlow<ReaderSettings> = state.map { it.settings }.stateIn(scope, SharingStarted.Eagerly, ReaderSettings())
 
     suspend fun snapshot(): Snapshot = withContext(Dispatchers.IO) { decode(dao.records()) }
