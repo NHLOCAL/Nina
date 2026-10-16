@@ -78,7 +78,7 @@ abstract class TrackedReaderActivity : FragmentActivity() {
     protected lateinit var bookId: String
     protected var book: Book? = null
     protected var tracker: ActiveReadingTracker? = null
-    protected var progression = 0.0
+    protected var progression by mutableDoubleStateOf(0.0)
     protected var currentLocator by mutableStateOf("")
     protected var readingContext by mutableStateOf<String?>(null)
     protected var initialLocator: String? = null
@@ -491,7 +491,8 @@ abstract class TrackedReaderActivity : FragmentActivity() {
                 BookmarkToggle()
             }
         }, navigation = { dismiss ->
-            location(dismiss, returnLocator?.let(::railPosition)) { dismiss(); activity(); returnFromNavigation() }
+            // Returning is itself a jump, so the rail then marks the location just left.
+            location(dismiss, returnLocator?.let(::railPosition)) { returnLocator?.let(::openSavedLocator) }
         }) { dismiss ->
             HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
             quick()

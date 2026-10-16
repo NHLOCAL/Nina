@@ -47,6 +47,8 @@ class PdfReaderActivity : TrackedReaderActivity() {
     private lateinit var engine: PdfiumEngine
     private lateinit var pageView: PdfPageView
     private var page = 0
+    /** The page last shown, observed by the open menu's location rail. */
+    private var shownPage by mutableIntStateOf(0)
     private var autoCrop = false
     private var renderJob: Job? = null
     private var searchJob: Job? = null
@@ -163,6 +165,7 @@ class PdfReaderActivity : TrackedReaderActivity() {
     }.toString()
 
     private fun saveViewPosition() {
+        shownPage = page
         locationChanged(viewPosition(), (page + 1.0) / engine.pageCount.coerceAtLeast(1))
         updateReadingStatus("${page + 1} / ${engine.pageCount}")
     }
@@ -251,16 +254,11 @@ class PdfReaderActivity : TrackedReaderActivity() {
 
     override fun showReaderMenu() {
         if (!::pageView.isInitialized || pageView.isCropEditing) return
-        var menuPage by mutableIntStateOf(page + 1)
-        var menuOrigin: String? = viewPosition()
         showReaderMenuSheet(::searchDialog, location = { dismiss, returnTo, onReturn ->
-            // Every jump from one menu opening returns to where the reader opened it.
-            val jump = { target: Int ->
-                menuOrigin?.let { origin -> history.addLast(origin); returnLocator = origin; menuOrigin = null }
-                goToPage(target - 1, remember = false)
-            }
-            ReaderJumpControl(menuPage, engine.pageCount, "עמוד",
-                onPreviewJump = { menuPage = it; jump(it) },
+            // Every jump records the location it leaves, so the rail always marks the one before it.
+            val jump = { target: Int -> goToPage(target - 1) }
+            ReaderJumpControl(shownPage + 1, engine.pageCount, "עמוד",
+                onPreviewJump = jump,
                 onConfirmedJump = { dismiss(); jump(it) }, returnTo = returnTo, onReturn = onReturn)
         }, quick = {
             ReaderToolRows(listOf(

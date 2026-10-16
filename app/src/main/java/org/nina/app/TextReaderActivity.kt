@@ -207,14 +207,10 @@ class TextReaderActivity : TrackedReaderActivity() {
     override fun openSavedLocator(locator: String) = goTo(locator)
 
     override fun showReaderMenu() {
-        var menuOrigin: String? = currentLocator.takeIf { it.isNotBlank() }
         val hasContents = document?.headings?.isNotEmpty() == true
         showReaderMenuSheet(::searchDialog, location = { dismiss, returnTo, onReturn ->
-            // Every jump from one menu opening returns to where the reader opened it.
-            val jump = { percent: Int ->
-                menuOrigin?.let { origin -> history.addLast(origin); returnLocator = origin; menuOrigin = null }
-                jumpToProgress(percent, remember = false)
-            }
+            // Every jump records the location it leaves, so the rail always marks the one before it.
+            val jump = { percent: Int -> jumpToProgress(percent, remember = true) }
             ReaderJumpControl(current = (progression * 100).roundToInt(), total = 100, label = "אחוז",
                 onPreviewJump = jump, onConfirmedJump = { dismiss(); jump(it) },
                 enabled = pageLoaded && domText.isNotEmpty(), min = 0, returnTo = returnTo, onReturn = onReturn)

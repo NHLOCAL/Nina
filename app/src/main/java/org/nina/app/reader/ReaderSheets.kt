@@ -52,6 +52,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextRange
@@ -331,13 +333,24 @@ fun ReaderJumpControl(current: Int, total: Int, label: String, onPreviewJump: (I
                     Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            val previous = returnTo?.takeIf { it in min..upper && it != position }
+            val previous = returnTo?.takeIf { it in min..upper && it != current.coerceIn(min, upper) }
+            var railWidth by remember { mutableIntStateOf(0) }
+            val snapReach = with(LocalDensity.current) { 20.dp.toPx() }
+            // Releasing within reach of the tick lands exactly on the previous location.
+            val release = {
+                val units = (upper - min).coerceAtLeast(1)
+                if (enabled && previous != null && onReturn != null && railWidth > 0 &&
+                    kotlin.math.abs(position - previous) * railWidth.toFloat() / units <= snapReach) {
+                    position = previous
+                    onReturn()
+                } else if (enabled) onPreviewJump(position)
+            }
             Column {
                 positionLabel()
                 NinaSlider(value = position.toFloat(), onValueChange = { position = it.roundToInt() },
-                    onValueChangeFinished = { if (enabled) onPreviewJump(position) }, enabled = enabled && upper > min,
+                    onValueChangeFinished = release, enabled = enabled && upper > min,
                     valueRange = min.toFloat()..upper.coerceAtLeast(min + 1).toFloat(), marker = previous?.toFloat(),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics {
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).onSizeChanged { railWidth = it.width }.semantics {
                         contentDescription = "מיקום בספר"
                         stateDescription = previous?.let { "$location · מיקום קודם: ${if (label == "אחוז") "$it%" else it}" } ?: location
                         if (previous != null && onReturn != null) customActions = listOf(

@@ -80,9 +80,10 @@ class ReaderControlsTest {
 
     @Test fun previousLocationIsMarkedOnTheRailAndOffersReturn() {
         var returned = 0
+        var previewed = -1
         var previous by mutableIntStateOf(3)
         compose.setContent { NinaTheme {
-            ReaderJumpControl(current = 9, total = 20, label = "עמוד", onPreviewJump = {}, onConfirmedJump = {},
+            ReaderJumpControl(current = 9, total = 20, label = "עמוד", onPreviewJump = { previewed = it }, onConfirmedJump = {},
                 returnTo = previous, onReturn = { returned++ })
         } }
         val rail = compose.onNodeWithContentDescription("מיקום בספר")
@@ -91,9 +92,14 @@ class ReaderControlsTest {
         assertEquals("חזרה למיקום הקודם", action.label)
         compose.runOnIdle { action.action() }
         compose.runOnIdle { assertEquals(1, returned) }
+        // Releasing the rail on the tick returns exactly; elsewhere it is an ordinary jump.
+        rail.performSemanticsAction(SemanticsActions.SetProgress) { it(3f) }
+        compose.runOnIdle { assertEquals(2, returned); assertEquals(-1, previewed) }
+        rail.performSemanticsAction(SemanticsActions.SetProgress) { it(15f) }
+        compose.runOnIdle { assertEquals(2, returned); assertEquals(15, previewed) }
         // No marker when the previous location is the current one.
         compose.runOnIdle { previous = 9 }
-        rail.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "עמוד 9 מתוך 20"))
+        rail.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "עמוד 15 מתוך 20"))
         rail.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.CustomActions))
     }
 
