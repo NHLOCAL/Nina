@@ -40,7 +40,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.automirrored.outlined.Undo
 import org.nina.core.Annotation
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
@@ -470,15 +469,18 @@ abstract class TrackedReaderActivity : FragmentActivity() {
         }
     }
 
-    /** Location changes made from the open menu are undone together with one "return" step. */
-    protected var hasReturnPoint by mutableStateOf(false)
+    /** Where the reader was before the latest jump; the location rail marks it. */
+    protected var returnLocator by mutableStateOf<String?>(null)
+
+    /** A saved locator expressed in the units of this format's location rail. */
+    protected open fun railPosition(locator: String): Int? = null
 
     /**
      * Every format shares one hierarchy: book-level actions in the top bar, then the location,
      * one row of quick adjustments and the destinations that open their own panels.
      */
     protected fun showReaderMenuSheet(onSearch: () -> Unit,
-        location: @Composable (dismiss: () -> Unit, returnAction: @Composable () -> Unit) -> Unit,
+        location: @Composable (dismiss: () -> Unit, returnTo: Int?, onReturn: () -> Unit) -> Unit,
         quick: @Composable () -> Unit,
         tools: (dismiss: () -> Unit) -> List<ReaderTool>) {
         showReaderSheet(book?.title.orEmpty(), topBar = { dismiss ->
@@ -488,22 +490,13 @@ abstract class TrackedReaderActivity : FragmentActivity() {
                 }
                 BookmarkToggle()
             }
-        }, navigation = { dismiss -> location(dismiss) { ReturnAction(dismiss) } }) { dismiss ->
+        }, navigation = { dismiss ->
+            location(dismiss, returnLocator?.let(::railPosition)) { dismiss(); activity(); returnFromNavigation() }
+        }) { dismiss ->
             HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
             quick()
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             ReaderActionBar(tools(dismiss))
-        }
-    }
-
-    @Composable
-    private fun ReturnAction(dismiss: () -> Unit) {
-        if (!hasReturnPoint) return
-        TextButton(onClick = { dismiss(); activity(); returnFromNavigation() },
-            modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-            Icon(Icons.AutoMirrored.Outlined.Undo, null, Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("חזרה למיקום הקודם", style = MaterialTheme.typography.labelLarge)
         }
     }
 

@@ -167,13 +167,13 @@ class TextReaderActivity : TrackedReaderActivity() {
     private fun goTo(raw: String, remember: Boolean = true) {
         val data = runCatching { JSONObject(raw) }.getOrNull() ?: return
         pinnedAnchor = data.takeIf { it.has("start") }
-        if (remember && currentLocator.isNotBlank()) { history.addLast(currentLocator); hasReturnPoint = true }
+        if (remember && currentLocator.isNotBlank()) { history.addLast(currentLocator); returnLocator = currentLocator }
         activity()
         if (data.has("start")) web.evaluateJavascript("ninaGo(${data.optInt("start")},${data.optInt("end", data.optInt("start") + 1)})", null)
         else web.evaluateJavascript("window.scrollTo(0,${data.optDouble("scroll", 0.0).coerceAtLeast(0.0)})", null)
     }
     override fun returnFromNavigation(): Boolean = history.removeLastOrNull()?.let {
-        hasReturnPoint = history.isNotEmpty(); goTo(it, false); true
+        returnLocator = history.lastOrNull(); goTo(it, false); true
     } ?: false
 
     private fun savedStart(locator: String) = runCatching { JSONObject(locator) }.getOrNull()
@@ -196,20 +196,28 @@ class TextReaderActivity : TrackedReaderActivity() {
 
     override fun annotationsChanged() = refreshHighlights()
 
+    override fun railPosition(locator: String) = runCatching { JSONObject(locator) }.getOrNull()?.let { saved ->
+        when {
+            saved.has("progression") -> (saved.optDouble("progression") * 100).roundToInt()
+            saved.has("start") && domText.isNotEmpty() -> (saved.optInt("start") * 100.0 / domText.length).roundToInt()
+            else -> null
+        }
+    }
+
     override fun openSavedLocator(locator: String) = goTo(locator)
 
     override fun showReaderMenu() {
         var menuOrigin: String? = currentLocator.takeIf { it.isNotBlank() }
         val hasContents = document?.headings?.isNotEmpty() == true
-        showReaderMenuSheet(::searchDialog, location = { dismiss, returnAction ->
+        showReaderMenuSheet(::searchDialog, location = { dismiss, returnTo, onReturn ->
             // Every jump from one menu opening returns to where the reader opened it.
             val jump = { percent: Int ->
-                menuOrigin?.let { origin -> history.addLast(origin); hasReturnPoint = true; menuOrigin = null }
+                menuOrigin?.let { origin -> history.addLast(origin); returnLocator = origin; menuOrigin = null }
                 jumpToProgress(percent, remember = false)
             }
             ReaderJumpControl(current = (progression * 100).roundToInt(), total = 100, label = "אחוז",
                 onPreviewJump = jump, onConfirmedJump = { dismiss(); jump(it) },
-                enabled = pageLoaded && domText.isNotEmpty(), min = 0, trailing = returnAction)
+                enabled = pageLoaded && domText.isNotEmpty(), min = 0, returnTo = returnTo, onReturn = onReturn)
         }, quick = { readerAppearance() }, tools = {
             readerTools(if (hasContents) ::contentsDialog else null, "מראה הטקסט", ::displaySettings)
         })

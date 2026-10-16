@@ -50,6 +50,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextRange
@@ -246,12 +248,14 @@ fun ReaderToolRows(tools: List<ReaderTool>) {
     }
 }
 
-/** A thin position rail is always visible; exact entry is an explicit, staged action. */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * A thin position rail is always visible; exact entry is an explicit, staged action.
+ * [returnTo] marks the location before the last jump with a gray tick on the rail.
+ */
 @Composable
 fun ReaderJumpControl(current: Int, total: Int, label: String, onPreviewJump: (Int) -> Unit,
     onConfirmedJump: (Int) -> Unit, enabled: Boolean = true, min: Int = 1,
-    trailing: (@Composable () -> Unit)? = null) {
+    returnTo: Int? = null, onReturn: (() -> Unit)? = null) {
     val upper = total.coerceAtLeast(min)
     var position by remember(current, upper) { mutableIntStateOf(current.coerceIn(min, upper)) }
     var editing by remember { mutableStateOf(false) }
@@ -327,17 +331,18 @@ fun ReaderJumpControl(current: Int, total: Int, label: String, onPreviewJump: (I
                     Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            val previous = returnTo?.takeIf { it in min..upper && it != position }
             Column {
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalArrangement = Arrangement.Center) {
-                    positionLabel()
-                    trailing?.invoke()
-                }
+                positionLabel()
                 NinaSlider(value = position.toFloat(), onValueChange = { position = it.roundToInt() },
                     onValueChangeFinished = { if (enabled) onPreviewJump(position) }, enabled = enabled && upper > min,
-                    valueRange = min.toFloat()..upper.coerceAtLeast(min + 1).toFloat(),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .semantics { contentDescription = "מיקום בספר"; stateDescription = location })
+                    valueRange = min.toFloat()..upper.coerceAtLeast(min + 1).toFloat(), marker = previous?.toFloat(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics {
+                        contentDescription = "מיקום בספר"
+                        stateDescription = previous?.let { "$location · מיקום קודם: ${if (label == "אחוז") "$it%" else it}" } ?: location
+                        if (previous != null && onReturn != null) customActions = listOf(
+                            CustomAccessibilityAction("חזרה למיקום הקודם") { onReturn(); true })
+                    })
             }
         }
     }

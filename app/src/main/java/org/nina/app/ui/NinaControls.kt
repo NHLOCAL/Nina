@@ -113,10 +113,12 @@ fun NinaStepper(title: String, value: String, onDecrease: () -> Unit, onIncrease
 @Composable
 fun NinaSlider(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier = Modifier,
     enabled: Boolean = true, valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
-    steps: Int = 0, onValueChangeFinished: (() -> Unit)? = null) {
+    steps: Int = 0, onValueChangeFinished: (() -> Unit)? = null, marker: Float? = null) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val ink = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
     val rule = MaterialTheme.colorScheme.outline
+    val markerInk = MaterialTheme.colorScheme.onSurfaceVariant
+    val paper = MaterialTheme.colorScheme.surface
     Slider(value = value, onValueChange = onValueChange, modifier = modifier.heightIn(min = 48.dp),
         enabled = enabled, valueRange = valueRange, steps = steps, onValueChangeFinished = onValueChangeFinished,
         thumb = {
@@ -134,6 +136,14 @@ fun NinaSlider(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier 
                 val selected = Offset(size.width * if (rtl) 1f - fraction else fraction, center.y)
                 drawLine(rule, start, end, 4.dp.toPx(), StrokeCap.Butt)
                 drawLine(ink, start, selected, 4.dp.toPx(), StrokeCap.Butt)
+                // A gray tick with a paper edge stays legible on both the filled and empty rail.
+                marker?.takeIf { state.valueRange.endInclusive > state.valueRange.start }?.let { point ->
+                    val at = ((point - state.valueRange.start) / (state.valueRange.endInclusive - state.valueRange.start)).coerceIn(0f, 1f)
+                    val x = size.width * if (rtl) 1f - at else at
+                    val reach = 9.dp.toPx()
+                    drawLine(paper, Offset(x, center.y - reach), Offset(x, center.y + reach), 4.dp.toPx(), StrokeCap.Butt)
+                    drawLine(markerInk, Offset(x, center.y - reach), Offset(x, center.y + reach), 2.dp.toPx(), StrokeCap.Butt)
+                }
             }
         })
 }

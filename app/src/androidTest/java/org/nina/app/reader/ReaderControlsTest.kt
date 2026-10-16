@@ -78,6 +78,25 @@ class ReaderControlsTest {
         compose.runOnIdle { assertEquals(15f, value, .001f) }
     }
 
+    @Test fun previousLocationIsMarkedOnTheRailAndOffersReturn() {
+        var returned = 0
+        var previous by mutableIntStateOf(3)
+        compose.setContent { NinaTheme {
+            ReaderJumpControl(current = 9, total = 20, label = "עמוד", onPreviewJump = {}, onConfirmedJump = {},
+                returnTo = previous, onReturn = { returned++ })
+        } }
+        val rail = compose.onNodeWithContentDescription("מיקום בספר")
+        rail.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "עמוד 9 מתוך 20 · מיקום קודם: 3"))
+        val action = rail.fetchSemanticsNode().config[SemanticsActions.CustomActions].single()
+        assertEquals("חזרה למיקום הקודם", action.label)
+        compose.runOnIdle { action.action() }
+        compose.runOnIdle { assertEquals(1, returned) }
+        // No marker when the previous location is the current one.
+        compose.runOnIdle { previous = 9 }
+        rail.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "עמוד 9 מתוך 20"))
+        rail.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.CustomActions))
+    }
+
     @Test fun exactJumpRejectsOutOfRangeInputButAcceptsTheStartOfText() {
         var confirmed = -1
         compose.setContent { NinaTheme {

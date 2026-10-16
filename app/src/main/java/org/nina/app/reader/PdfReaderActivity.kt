@@ -222,13 +222,13 @@ class PdfReaderActivity : TrackedReaderActivity() {
     override fun returnFromNavigation(): Boolean {
         if (::pageView.isInitialized && pageView.isCropEditing) { cancelCropEditor(); return true }
         val previous = history.removeLastOrNull() ?: return false
-        hasReturnPoint = history.isNotEmpty()
+        returnLocator = history.lastOrNull()
         restoreView(previous); renderCurrentPage(); return true
     }
 
     private fun rememberPosition() {
         history.addLast(viewPosition())
-        hasReturnPoint = true
+        returnLocator = history.last()
     }
 
     override fun openSavedLocator(locator: String) {
@@ -247,19 +247,21 @@ class PdfReaderActivity : TrackedReaderActivity() {
 
     override fun annotationsChanged() = reloadAnnotations()
 
+    override fun railPosition(locator: String) = savedPage(locator).takeIf { it >= 0 }?.plus(1)
+
     override fun showReaderMenu() {
         if (!::pageView.isInitialized || pageView.isCropEditing) return
         var menuPage by mutableIntStateOf(page + 1)
         var menuOrigin: String? = viewPosition()
-        showReaderMenuSheet(::searchDialog, location = { dismiss, returnAction ->
+        showReaderMenuSheet(::searchDialog, location = { dismiss, returnTo, onReturn ->
             // Every jump from one menu opening returns to where the reader opened it.
             val jump = { target: Int ->
-                menuOrigin?.let { origin -> history.addLast(origin); hasReturnPoint = true; menuOrigin = null }
+                menuOrigin?.let { origin -> history.addLast(origin); returnLocator = origin; menuOrigin = null }
                 goToPage(target - 1, remember = false)
             }
             ReaderJumpControl(menuPage, engine.pageCount, "עמוד",
                 onPreviewJump = { menuPage = it; jump(it) },
-                onConfirmedJump = { dismiss(); jump(it) }, trailing = returnAction)
+                onConfirmedJump = { dismiss(); jump(it) }, returnTo = returnTo, onReturn = onReturn)
         }, quick = {
             ReaderToolRows(listOf(
                 ReaderTool("התאמה לעמוד", Icons.Outlined.FitScreen, {

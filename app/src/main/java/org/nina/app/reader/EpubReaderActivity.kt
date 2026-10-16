@@ -154,7 +154,7 @@ class EpubReaderActivity : TrackedReaderActivity() {
                 }
                 override fun onJumpToLocator(locator: Locator) {
                     if (!returning) navigator?.currentLocator?.value?.let { old -> if (old != locator) history.addLast(old) }
-                    hasReturnPoint = history.isNotEmpty()
+                    returnLocator = history.lastOrNull()?.toJSON()?.toString()
                 }
             }
         )
@@ -212,7 +212,7 @@ class EpubReaderActivity : TrackedReaderActivity() {
         returning = true
         navigator?.go(old, animated = false)
         returning = false
-        hasReturnPoint = history.isNotEmpty()
+        returnLocator = history.lastOrNull()?.toJSON()?.toString()
         return true
     }
 
@@ -231,6 +231,14 @@ class EpubReaderActivity : TrackedReaderActivity() {
 
     override fun annotationsChanged() = refreshHighlights()
 
+    override fun railPosition(locator: String): Int? = decodeLocator(locator)?.let { saved ->
+        saved.locations.position ?: saved.locations.totalProgression?.let { progress ->
+            menuPositions.withIndex().minByOrNull { (_, candidate) ->
+                kotlin.math.abs((candidate.locations.totalProgression ?: 0.0) - progress)
+            }?.index?.plus(1)
+        }
+    }
+
     override fun openSavedLocator(locator: String) {
         decodeLocator(locator)?.let { activity(); navigator?.go(it, animated = false) }
     }
@@ -238,7 +246,7 @@ class EpubReaderActivity : TrackedReaderActivity() {
     override fun showReaderMenu() {
         var menuOrigin: Locator? = navigator?.currentLocator?.value
         val hasContents = publication?.tableOfContents?.isNotEmpty() == true
-        showReaderMenuSheet(::searchDialog, location = { dismiss, returnAction ->
+        showReaderMenuSheet(::searchDialog, location = { dismiss, returnTo, onReturn ->
             val current by navigator!!.currentLocator.collectAsStateWithLifecycle()
             val positions = menuPositions
             val index = current.locations.position ?: positions.withIndex().minByOrNull { (i, locator) ->
@@ -246,11 +254,11 @@ class EpubReaderActivity : TrackedReaderActivity() {
             }?.let { it.index + 1 } ?: 1
             // Every jump from one menu opening returns to where the reader opened it.
             val jump = { target: Int ->
-                menuOrigin?.let { origin -> history.addLast(origin); hasReturnPoint = true; menuOrigin = null }
+                menuOrigin?.let { origin -> history.addLast(origin); returnLocator = origin.toJSON().toString(); menuOrigin = null }
                 jumpToPosition(target)
             }
             ReaderJumpControl(index, positions.size, "מיקום", onPreviewJump = jump,
-                onConfirmedJump = { dismiss(); jump(it) }, enabled = positions.isNotEmpty(), trailing = returnAction)
+                onConfirmedJump = { dismiss(); jump(it) }, enabled = positions.isNotEmpty(), returnTo = returnTo, onReturn = onReturn)
         }, quick = { readerAppearance() }, tools = {
             readerTools(if (hasContents) ::contentsDialog else null, "מראה הטקסט", ::displaySettings)
         })
