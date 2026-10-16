@@ -2,7 +2,6 @@
 
 package org.nina.app.reader
 
-import android.app.AlertDialog
 import android.content.Context
 import android.os.Bundle
 import android.os.Build
@@ -14,9 +13,6 @@ import android.view.ActionMode
 import android.view.Menu
 import android.view.MenuItem
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.CheckBox
-import android.widget.EditText
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SwapHoriz
@@ -158,6 +154,7 @@ class EpubReaderActivity : TrackedReaderActivity() {
                 }
                 override fun onJumpToLocator(locator: Locator) {
                     if (!returning) navigator?.currentLocator?.value?.let { old -> if (old != locator) history.addLast(old) }
+                    hasReturnPoint = history.isNotEmpty()
                 }
             }
         )
@@ -215,27 +212,48 @@ class EpubReaderActivity : TrackedReaderActivity() {
         returning = true
         navigator?.go(old, animated = false)
         returning = false
+        hasReturnPoint = history.isNotEmpty()
         return true
     }
+
+    override fun sameLocation(saved: String, current: String): Boolean {
+        val a = decodeLocator(saved) ?: return false
+        val b = decodeLocator(current) ?: return false
+        a.locations.position?.let { position -> b.locations.position?.let { return it == position } }
+        val first = a.locations.totalProgression ?: return false
+        val second = b.locations.totalProgression ?: return false
+        return a.href == b.href && kotlin.math.abs(first - second) < .002
+    }
+
+    override fun locationLabel(locator: String): String? = decodeLocator(locator)?.let { saved ->
+        saved.locations.totalProgression?.let { "${(it * 100).roundToInt()}%" } ?: saved.title
+    }
+
+    override fun annotationsChanged() = refreshHighlights()
 
     override fun openSavedLocator(locator: String) {
         decodeLocator(locator)?.let { activity(); navigator?.go(it, animated = false) }
     }
 
     override fun showReaderMenu() {
-        showReaderSheet(book?.title ?: "EPUB", navigation = { dismiss ->
+        var menuOrigin: Locator? = navigator?.currentLocator?.value
+        val hasContents = publication?.tableOfContents?.isNotEmpty() == true
+        showReaderMenuSheet(::searchDialog, location = { dismiss, returnAction ->
             val current by navigator!!.currentLocator.collectAsStateWithLifecycle()
             val positions = menuPositions
             val index = current.locations.position ?: positions.withIndex().minByOrNull { (i, locator) ->
                 kotlin.math.abs((locator.locations.totalProgression ?: i.toDouble() / positions.lastIndex.coerceAtLeast(1)) - progression)
             }?.let { it.index + 1 } ?: 1
-            ReaderJumpControl(index, positions.size, "מיקום", onPreviewJump = ::jumpToPosition,
-                onConfirmedJump = { dismiss(); jumpToPosition(it) }, enabled = positions.isNotEmpty())
-            ReaderPrimaryTools(dismiss, ::searchDialog, if (publication?.tableOfContents?.isNotEmpty() == true) ::contentsDialog else null)
-        }) { dismiss ->
-            readerAppearance()
-            ReaderSecondaryTools(::displaySettings)
-        }
+            // Every jump from one menu opening returns to where the reader opened it.
+            val jump = { target: Int ->
+                menuOrigin?.let { origin -> history.addLast(origin); hasReturnPoint = true; menuOrigin = null }
+                jumpToPosition(target)
+            }
+            ReaderJumpControl(index, positions.size, "מיקום", onPreviewJump = jump,
+                onConfirmedJump = { dismiss(); jump(it) }, enabled = positions.isNotEmpty(), trailing = returnAction)
+        }, quick = { readerAppearance() }, tools = {
+            readerTools(if (hasContents) ::contentsDialog else null, "מראה הטקסט", ::displaySettings)
+        })
     }
 
     private fun displaySettings() {
@@ -253,7 +271,8 @@ class EpubReaderActivity : TrackedReaderActivity() {
                 else (current.fontSizeSp + delta).coerceAtMost(60f)
             repository.updateSettings(current.copy(fontSizeSp = nextSize))
         } } }
-        ReaderTextAppearance(FontCatalog.resolve(s.fontFamily).label, s.fontSizeSp.roundToInt(), chooseFont = {
+        ReaderTextAppearance(FontCatalog.resolve(s.fontFamily).label, s.fontSizeSp.roundToInt(),
+            fontFamily = FontCatalog.composeFamily(FontCatalog.resolve(s.fontFamily).id), chooseFont = {
             showReaderChoices("גופן הקריאה", FontCatalog.choices.map { it.label },
                 FontCatalog.choices.indexOfFirst { it.id == FontCatalog.resolve(s.fontFamily).id }) { i -> lifecycleScope.launch {
                 preferencesMutex.withLock { repository.updateSettings(repository.snapshot().settings.copy(fontFamily = FontCatalog.choices[i].id)) }
@@ -265,7 +284,10 @@ class EpubReaderActivity : TrackedReaderActivity() {
     private fun jumpToPosition(position: Int) {
         val locator = menuPositions.getOrNull(position - 1) ?: return
         activity()
+        // The menu records its own single return point.
+        returning = true
         navigator?.go(locator, animated = false)
+        returning = false
     }
 
     private fun directionDialog() {
@@ -304,23 +326,23 @@ class EpubReaderActivity : TrackedReaderActivity() {
     }
 
     private fun contentsDialog() {
-        fun flatten(links: List<Link>): List<Link> = links.flatMap { listOf(it) + flatten(it.children) }
-        val links = flatten(publication?.tableOfContents.orEmpty())
+        fun flatten(links: List<Link>, depth: Int): List<Pair<Link, Int>> =
+            links.flatMap { listOf(it to depth) + flatten(it.children, depth + 1) }
+        val links = flatten(publication?.tableOfContents.orEmpty(), 0)
         if (links.isEmpty()) { toast("אין תוכן עניינים בספר"); return }
-        showRtlListDialog("תוכן עניינים", links.map { it.title ?: it.href.toString() }) { index ->
-            activity(); navigator?.go(links[index], animated = false)
+        val here = navigator?.currentLocator?.value
+        val resource = here?.href?.toString()?.substringBefore('#')
+        val current = links.indexOfLast { (link, _) -> link.title != null && link.title == readingContext }
+            .takeIf { it >= 0 } ?: links.indexOfFirst { (link, _) -> link.href.toString().substringBefore('#') == resource }
+        showContentsPanel(links.map { (link, depth) -> ReaderContentsEntry(link.title ?: link.href.toString(), depth) }, current) { index ->
+            navigator?.go(links[index].first, animated = false)
         }
     }
 
     private fun searchDialog() {
-        val field = EditText(this)
-        val ignore = CheckBox(this).apply { text = "התעלמות מניקוד וטעמים"; isChecked = true }
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(field); addView(ignore) }
-        AlertDialog.Builder(this).setTitle("חיפוש בספר").setView(layout).setPositiveButton("חיפוש") { _, _ ->
-            val query = field.text.toString().trim()
-            if (query.isBlank()) return@setPositiveButton
+        askSearch("חיפוש בספר", offerMarks = true) { query, ignoreMarks ->
             lifecycleScope.launch { runCatching {
-                val iterator = publication?.search(query, SearchService.Options(diacriticSensitive = !ignore.isChecked, language = "he"))
+                val iterator = publication?.search(query, SearchService.Options(diacriticSensitive = !ignoreMarks, language = "he"))
                     ?: error("אין שירות חיפוש בספר")
                 val results = mutableListOf<Locator>()
                 try {
@@ -329,12 +351,13 @@ class EpubReaderActivity : TrackedReaderActivity() {
                         results += page.locators.take(500 - results.size)
                     }
                 } finally { iterator.close() }
-                if (results.isEmpty()) toast("לא נמצאו תוצאות") else showRtlListDialog("תוצאות חיפוש (עד 500)",
+                if (results.isEmpty()) toast("לא נמצאו תוצאות עבור “$query”") else showRtlListDialog(
+                    if (results.size >= 500) "500 תוצאות ראשונות" else "${results.size} תוצאות",
                     results.map { listOfNotNull(it.title, it.text.before?.takeLast(35), it.text.highlight, it.text.after?.take(35)).joinToString(" ") }) { index ->
                         activity(); navigator?.go(results[index], animated = false)
                     }
             }.onFailure { showError(it) } }
-        }.setNegativeButton("ביטול", null).show()
+        }
     }
 
     override fun onDestroy() { super.onDestroy(); publication?.close(); publication = null }

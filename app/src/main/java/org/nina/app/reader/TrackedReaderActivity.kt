@@ -30,6 +30,18 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import org.nina.core.Annotation
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -68,7 +80,8 @@ abstract class TrackedReaderActivity : FragmentActivity() {
     protected var book: Book? = null
     protected var tracker: ActiveReadingTracker? = null
     protected var progression = 0.0
-    protected var currentLocator = ""
+    protected var currentLocator by mutableStateOf("")
+    protected var readingContext by mutableStateOf<String?>(null)
     protected var initialLocator: String? = null
     protected lateinit var eink: EinkController
     private var receiverRegistered = false
@@ -104,6 +117,10 @@ abstract class TrackedReaderActivity : FragmentActivity() {
             }
         }
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.WHITE))
+        if (android.os.Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         WindowCompat.getInsetsController(window, window.decorView).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsetsCompat.Type.systemBars())
@@ -187,6 +204,13 @@ abstract class TrackedReaderActivity : FragmentActivity() {
         }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setBackgroundColor(android.graphics.Color.WHITE)
+            // Text never sits under a camera cutout; the band beside it stays paper white.
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+                val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+                view.setPadding(cutout.left, cutout.top, cutout.right, cutout.bottom)
+                insets
+            }
             addView(content, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(View(this@TrackedReaderActivity).apply { setBackgroundColor(android.graphics.Color.rgb(146, 146, 146)) },
                 LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1))
@@ -200,6 +224,7 @@ abstract class TrackedReaderActivity : FragmentActivity() {
             if (label.text.toString() != position) label.text = position
             label.contentDescription = "מיקום הקריאה: $position"
         }
+        readingContext = chapter?.takeIf { it.isNotBlank() }
         val context = chapter?.takeIf { it.isNotBlank() } ?: book?.title.orEmpty()
         readingStatusContext?.let { label ->
             if (label.text.toString() != context) label.text = context
@@ -294,29 +319,35 @@ abstract class TrackedReaderActivity : FragmentActivity() {
         val subtitle: String,
         val footer: (@Composable (() -> Unit) -> Unit)?,
         val navigation: (@Composable (() -> Unit) -> Unit)?,
+        val topBar: (@Composable (() -> Unit) -> Unit)?,
         val content: @Composable ColumnScope.(() -> Unit) -> Unit,
         val scroll: ScrollState = ScrollState(0),
     )
     private val readerPanels = mutableStateListOf<ReaderPanel>()
     private var readerDialog: ComponentDialog? = null
-    private var readerSheetView: ComposeView? = null
+    private var readerSheetClosed: (() -> Unit)? = null
 
-    /** The same bounded sheet keeps its parent page while a setting is edited. */
+    /**
+     * One full-window layer holds every reader panel. The root menu adds a top bar and leaves
+     * the page undimmed, so location previews stay readable; nested panels dim it lightly.
+     */
     protected fun showReaderSheet(title: String, subtitle: String = "",
         footer: (@Composable (() -> Unit) -> Unit)? = null,
         navigation: (@Composable (() -> Unit) -> Unit)? = null,
+        topBar: (@Composable (() -> Unit) -> Unit)? = null,
+        onClosed: (() -> Unit)? = null,
         content: @Composable ColumnScope.(() -> Unit) -> Unit) {
         if (isFinishing || isDestroyed) return
-        val panel = ReaderPanel(title, subtitle, footer, navigation, content)
+        val panel = ReaderPanel(title, subtitle, footer, navigation, topBar, content)
         if (readerDialog?.isShowing == true) {
             // An explicit menu request (for example a hardware key) returns to the root.
-            if (navigation != null) readerPanels.clear()
+            if (topBar != null) readerPanels.clear()
             readerPanels.add(panel)
-            resizeReaderSheet()
             return
         }
         readerPanels.clear()
         readerPanels.add(panel)
+        readerSheetClosed = onClosed
         val dialog = ComponentDialog(this).apply { requestWindowFeature(Window.FEATURE_NO_TITLE); setCanceledOnTouchOutside(true) }
         readerDialog = dialog
         val sheet = ComposeView(this).apply {
@@ -327,50 +358,70 @@ abstract class TrackedReaderActivity : FragmentActivity() {
                 org.nina.app.ui.NinaTheme {
                     readerPanels.lastOrNull()?.let { current ->
                         key(current) {
-                            val hasParent = readerPanels.size > 1
-                            ReaderSheetContent(current.title, current.subtitle, dialog::dismiss,
-                                current.footer, current.navigation,
-                                onBack = if (hasParent) ::backReaderSheet else if (current.navigation != null) {
-                                    { dialog.dismiss(); finish() }
-                                } else null,
-                                backDescription = if (hasParent) "חזרה בתפריט" else "חזרה למסך הקודם",
-                                 scrollState = current.scroll,
-                                 maxHeight = (readerPanelHeight(current) / resources.displayMetrics.density).dp,
-                                 content = current.content)
+                            val root = current.topBar != null
+                            Box(Modifier.fillMaxSize()) {
+                                Box(Modifier.fillMaxSize()
+                                    .background(if (root) Color.Transparent else Color.Black.copy(alpha = .2f))
+                                    .pointerInput(Unit) { detectTapGestures(onTap = { dialog.dismiss() }) }
+                                    .then(if (root) Modifier.semantics {
+                                        contentDescription = "סגירה וחזרה לקריאה"
+                                        role = Role.Button
+                                        onClick { dialog.dismiss(); true }
+                                    } else Modifier))
+                                if (root) Box(Modifier.align(Alignment.TopCenter)) { current.topBar!!.invoke(dialog::dismiss) }
+                                Box(Modifier.align(Alignment.BottomCenter).widthIn(max = 720.dp).fillMaxWidth()) {
+                                    ReaderSheetContent(current.title, current.subtitle, dialog::dismiss,
+                                        current.footer, current.navigation,
+                                        onBack = if (readerPanels.size > 1) ::backReaderSheet else null,
+                                        showHeader = !root,
+                                        scrollState = current.scroll,
+                                        maxHeight = (readerPanelHeight(current) / resources.displayMetrics.density).dp,
+                                        content = current.content)
+                                }
+                            }
                         }
                     }
                 }
             }
         }
-        readerSheetView = sheet
-        // The WINDOW has bottom gravity before it is attached. No behavior offset,
-        // entry animation or intermediate top-positioned frame is involved.
+        // The full-window layer has its final geometry before it is attached, so no frame
+        // ever paints the panel away from the bottom edge.
         val container = FrameLayout(this).apply {
             id = com.google.android.material.R.id.design_bottom_sheet
-            addView(sheet, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+            addView(sheet, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
         dialog.setContentView(container)
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
-            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setDimAmount(.2f)
+            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            // The layer spans the whole display; Compose applies cutout and keyboard insets itself.
+            WindowCompat.setDecorFitsSystemWindows(this, false)
             attributes = attributes.apply {
+                if (android.os.Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                 gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                width = minOf(resources.displayMetrics.widthPixels, (720 * resources.displayMetrics.density).toInt())
-                height = WindowManager.LayoutParams.WRAP_CONTENT
+                width = WindowManager.LayoutParams.MATCH_PARENT
+                height = WindowManager.LayoutParams.MATCH_PARENT
                 windowAnimations = 0
             }
         }
         dialog.setOnDismissListener {
-            if (readerDialog === dialog) { readerDialog = null; readerSheetView = null; readerPanels.clear() }
+            if (readerDialog === dialog) {
+                readerDialog = null; readerPanels.clear()
+                readerSheetClosed?.also { readerSheetClosed = null }?.invoke()
+            }
         }
         dialog.show()
-        // Register after Material attaches its own Back handler so internal pages take priority.
+        dialog.window?.let { window ->
+            WindowCompat.getInsetsController(window, window.decorView).apply {
+                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        // Register after the dialog attaches its own Back handler so internal pages take priority.
         dialog.onBackPressedDispatcher.addCallback(dialog, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = backReaderSheet()
         })
-        dialog.window?.setDimAmount(0.2f)
     }
 
     private fun readerPanelHeight(panel: ReaderPanel): Int {
@@ -380,7 +431,7 @@ abstract class TrackedReaderActivity : FragmentActivity() {
         val largeText = configuration.fontScale >= 1.5f
         val fraction = if (shortScreen || largeText) .88f else .78f
         val desiredDp = when {
-            panel.navigation == null -> 560
+            panel.topBar == null -> 560
             largeText -> 520
             else -> 420
         }
@@ -388,21 +439,9 @@ abstract class TrackedReaderActivity : FragmentActivity() {
         return minOf(metrics.heightPixels * fraction, desired).toInt().coerceAtLeast(1)
     }
 
-    private fun resizeReaderSheet() {
-        val panel = readerPanels.lastOrNull() ?: return
-        readerSheetView?.let { view -> view.layoutParams = view.layoutParams.apply {
-            this.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-        } }
-        readerSheetView?.requestLayout()
-        readerDialog?.window?.setLayout(minOf(resources.displayMetrics.widthPixels,
-            (720 * resources.displayMetrics.density).toInt()), WindowManager.LayoutParams.WRAP_CONTENT)
-    }
-
     protected fun backReaderSheet() {
-        if (readerPanels.size > 1) {
-            readerPanels.removeAt(readerPanels.lastIndex)
-            resizeReaderSheet()
-        } else readerDialog?.dismiss()
+        if (readerPanels.size > 1) readerPanels.removeAt(readerPanels.lastIndex)
+        else readerDialog?.dismiss()
     }
 
     protected fun showReaderChoices(title: String, choices: List<String>, selected: Int = -1, onChoice: (Int) -> Unit) {
@@ -431,82 +470,176 @@ abstract class TrackedReaderActivity : FragmentActivity() {
         }
     }
 
-    @Composable
-    protected fun ReaderPrimaryTools(dismiss: () -> Unit, onSearch: () -> Unit, onContents: (() -> Unit)? = null) {
-        val tools = buildList {
-            if (onContents != null) add(ReaderTool("תוכן עניינים", Icons.AutoMirrored.Outlined.FormatListBulleted, { dismiss(); onContents() }))
-            add(ReaderTool("חיפוש", Icons.Outlined.Search, { dismiss(); onSearch() }, "חיפוש בספר"))
-            add(ReaderTool("הערות וסימניות", Icons.Outlined.Bookmarks, ::savedMarks))
-            add(ReaderTool("הוספת סימנייה", Icons.Outlined.BookmarkAdd, { dismiss(); saveAnnotation(AnnotationType.BOOKMARK) }))
+    /** Location changes made from the open menu are undone together with one "return" step. */
+    protected var hasReturnPoint by mutableStateOf(false)
+
+    /**
+     * Every format shares one hierarchy: book-level actions in the top bar, then the location,
+     * one row of quick adjustments and the destinations that open their own panels.
+     */
+    protected fun showReaderMenuSheet(onSearch: () -> Unit,
+        location: @Composable (dismiss: () -> Unit, returnAction: @Composable () -> Unit) -> Unit,
+        quick: @Composable () -> Unit,
+        tools: (dismiss: () -> Unit) -> List<ReaderTool>) {
+        showReaderSheet(book?.title.orEmpty(), topBar = { dismiss ->
+            ReaderTopBar(book?.title.orEmpty(), readingContext, onLibrary = { dismiss(); finish() }) {
+                IconButton(onClick = { dismiss(); onSearch() }, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Outlined.Search, "חיפוש בספר", Modifier.size(24.dp))
+                }
+                BookmarkToggle()
+            }
+        }, navigation = { dismiss -> location(dismiss) { ReturnAction(dismiss) } }) { dismiss ->
+            HorizontalDivider(Modifier.padding(top = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            quick()
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ReaderActionBar(tools(dismiss))
         }
-        ReaderToolRows(tools)
-        HorizontalDivider()
     }
 
     @Composable
-    protected fun ReaderSecondaryTools(onDisplay: () -> Unit, displayLabel: String = "מראה הטקסט") {
-        ReaderToolRows(listOf(
-            ReaderTool(displayLabel, Icons.Outlined.Tune, onDisplay, description = "אפשרויות תצוגה"),
-            ReaderTool("בקרי הקריאה", Icons.Outlined.TouchApp, ::inputSettings),
-        ))
+    private fun ReturnAction(dismiss: () -> Unit) {
+        if (!hasReturnPoint) return
+        TextButton(onClick = { dismiss(); activity(); returnFromNavigation() },
+            modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+            Icon(Icons.AutoMirrored.Outlined.Undo, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("חזרה למיקום הקודם", style = MaterialTheme.typography.labelLarge)
+        }
     }
 
-    @OptIn(ExperimentalLayoutApi::class)
+    /** Whether a saved locator points at the passage now on screen. */
+    protected open fun sameLocation(saved: String, current: String): Boolean = saved == current
+
+    /** A short human location for a saved locator, such as a page or a percentage. */
+    protected open fun locationLabel(locator: String): String? = null
+
+    /** Redraw saved highlights after an annotation is added or removed. */
+    protected open fun annotationsChanged() {}
+
+    @Composable
+    private fun BookmarkToggle() {
+        val snapshot by repository.state.collectAsStateWithLifecycle()
+        val locator = currentLocator
+        val here = snapshot.annotations.firstOrNull {
+            it.bookId == bookId && !it.deleted && it.type == AnnotationType.BOOKMARK && it.locator.isNotBlank() && sameLocation(it.locator, locator)
+        }
+        IconButton(onClick = {
+            if (here != null) removeAnnotation(here, "הסימנייה הוסרה") else saveAnnotation(AnnotationType.BOOKMARK, message = "נוספה סימנייה")
+        }, enabled = locator.isNotBlank(), modifier = Modifier.size(48.dp).semantics {
+            stateDescription = if (here != null) "העמוד מסומן" else "העמוד אינו מסומן"
+        }) {
+            Icon(if (here != null) Icons.Filled.Bookmark else Icons.Outlined.BookmarkAdd,
+                if (here != null) "הסרת הסימנייה" else "הוספת סימנייה", Modifier.size(24.dp))
+        }
+    }
+
+    protected fun readerTools(onContents: (() -> Unit)?, displayLabel: String, onDisplay: () -> Unit,
+        displayIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Outlined.TextFields,
+        extra: ReaderTool? = null) = buildList {
+        if (onContents != null) add(ReaderTool("תוכן עניינים", Icons.AutoMirrored.Outlined.FormatListBulleted, onContents))
+        add(ReaderTool("הערות וסימניות", Icons.Outlined.Bookmarks, ::savedMarks))
+        extra?.let(::add)
+        add(ReaderTool(displayLabel, displayIcon, onDisplay, description = "אפשרויות תצוגה"))
+        add(ReaderTool("בקרי הקריאה", Icons.Outlined.TouchApp, ::inputSettings))
+    }
+
+    protected fun showContentsPanel(entries: List<ReaderContentsEntry>, current: Int, onSelect: (Int) -> Unit) {
+        showReaderSheet("תוכן עניינים") { dismiss ->
+            ReaderContentsList(entries, current) { index -> dismiss(); activity(); onSelect(index) }
+        }
+    }
+
     private fun savedMarks() {
         showReaderSheet("הערות וסימניות", book?.title.orEmpty()) { dismiss ->
             val snapshot by repository.state.collectAsStateWithLifecycle()
             var type by remember { mutableStateOf<AnnotationType?>(null) }
             val saved = snapshot.annotations.filter { it.bookId == bookId && !it.deleted }.sortedByDescending { it.updatedAt }
             val annotations = saved.filter { type == null || it.type == type }
-            if (saved.isNotEmpty()) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(null to "הכול", AnnotationType.BOOKMARK to "סימניות", AnnotationType.HIGHLIGHT to "הדגשות", AnnotationType.NOTE to "הערות")
-                    .forEach { (filter, label) ->
-                        FilterChip(selected = type == filter, onClick = { type = filter }, label = { Text(label) },
-                            modifier = Modifier.heightIn(min = 48.dp),
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary))
-                    }
+            if (saved.isNotEmpty()) {
+                val filters = listOf(null to "הכול", AnnotationType.BOOKMARK to "סימניות", AnnotationType.HIGHLIGHT to "הדגשות", AnnotationType.NOTE to "הערות")
+                ReaderSegments(filters.map { it.second }, filters.indexOfFirst { it.first == type }, { type = filters[it].first },
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
             if (annotations.isEmpty()) {
-                Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (saved.isEmpty()) "הקטעים שלכם מהספר" else "אין פריטים מהסוג הזה", style = MaterialTheme.typography.titleMedium)
-                    Text(if (saved.isEmpty()) "הוסיפו סימנייה למיקום הנוכחי, או סמנו טקסט כדי לשמור הדגשה והערה"
+                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (saved.isEmpty()) "עדיין לא נשמר דבר מהספר" else "אין פריטים מהסוג הזה", style = MaterialTheme.typography.titleMedium)
+                    Text(if (saved.isEmpty()) "סמנו את העמוד בסמל הסימנייה שבראש התפריט, או בחרו טקסט כדי להדגיש ולכתוב הערה"
                         else "בחרו סוג אחר כדי לראות את מה שכבר שמרתם", style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (saved.isEmpty() && currentLocator.isNotBlank()) OutlinedButton(onClick = {
+                        saveAnnotation(AnnotationType.BOOKMARK, message = "נוספה סימנייה")
+                    }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Icon(Icons.Outlined.BookmarkAdd, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp)); Text("סימון העמוד הנוכחי")
+                    }
                 }
             }
-            annotations.forEach { item ->
+            annotations.forEachIndexed { index, item ->
                 val label = when (item.type) {
                     AnnotationType.BOOKMARK -> "סימנייה"
                     AnnotationType.HIGHLIGHT -> "הדגשה"
                     AnnotationType.NOTE -> "הערה"
                 }
-                val preview = listOf(item.note, item.quote).filter { it.isNotBlank() }.joinToString(" · ").take(240)
+                val quote = item.quote.takeIf { it.isNotBlank() }?.let { "\"$it\"" }.orEmpty()
+                val preview = listOf(item.note, quote).filter { it.isNotBlank() }.joinToString("\n").take(240)
                 val whenSaved = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
                     .format(java.util.Date(item.updatedAt))
                 val warning = if (item.contentVersion != book?.contentVersion) "תוכן המקור השתנה; יש לבדוק את המיקום" else ""
-                ReaderAction(label, if (item.type == AnnotationType.BOOKMARK) Icons.Outlined.BookmarkBorder else Icons.Outlined.EditNote,
-                    { dismiss(); openSavedLocator(item.locator) },
-                    subtitle = listOf(preview, whenSaved, warning).filter { it.isNotBlank() }.joinToString("\n"),
-                    enabled = item.locator.isNotBlank())
-                HorizontalDivider()
+                val place = locationLabel(item.locator)
+                if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                ReaderAction(label, when (item.type) {
+                    AnnotationType.BOOKMARK -> Icons.Outlined.BookmarkBorder
+                    AnnotationType.HIGHLIGHT -> Icons.Outlined.BorderColor
+                    AnnotationType.NOTE -> Icons.Outlined.EditNote
+                }, { dismiss(); openSavedLocator(item.locator) },
+                    subtitle = listOf(preview, listOfNotNull(place, whenSaved).joinToString(" · "), warning).filter { it.isNotBlank() }.joinToString("\n"),
+                    enabled = item.locator.isNotBlank(), trailing = {
+                        IconButton(onClick = { confirmRemoval(item, label) }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Outlined.DeleteOutline, "מחיקת ה$label", Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    })
             }
         }
     }
 
-    protected fun saveAnnotation(type: AnnotationType, quote: String = "", note: String = "", locator: String = currentLocator,
-        after: (() -> Unit)? = null) {
+    private fun confirmRemoval(item: Annotation, label: String) {
+        if (item.type == AnnotationType.BOOKMARK) { removeAnnotation(item, "הסימנייה הוסרה"); return }
+        val dialog = AlertDialog.Builder(this).setCustomTitle(readerDialogTitle("למחוק את ה$label?"))
+            .setMessage("המחיקה נשמרת גם ביומן הסנכרון. קובץ הספר אינו משתנה")
+            .setPositiveButton("מחיקה") { _, _ -> removeAnnotation(item, "ה$label נמחקה") }
+            .setNegativeButton("ביטול", null).create()
+        dialog.show()
+        styleReaderDialog(dialog)
+    }
+
+    protected fun removeAnnotation(item: Annotation, message: String) {
         activity()
         lifecycleScope.launch {
-            runCatching { repository.addAnnotation(bookId, type, quote, note, locator) }
-                .onSuccess { toast("נשמר במחברת"); after?.invoke() }
+            runCatching { repository.updateAnnotation(item.copy(deleted = true)) }
+                .onSuccess { toast(message); annotationsChanged() }
                 .onFailure { showError(it) }
         }
     }
 
-    protected fun askText(title: String, action: (String) -> Unit) {
-        val searching = title.contains("חיפוש")
+    protected fun saveAnnotation(type: AnnotationType, quote: String = "", note: String = "", locator: String = currentLocator,
+        message: String = "נשמר במחברת", after: (() -> Unit)? = null) {
+        activity()
+        lifecycleScope.launch {
+            runCatching { repository.addAnnotation(bookId, type, quote, note, locator) }
+                .onSuccess { toast(message); after?.invoke() ?: annotationsChanged() }
+                .onFailure { showError(it) }
+        }
+    }
+
+    protected fun askText(title: String, action: (String) -> Unit) =
+        textDialog(title, title.contains("חיפוש"), null) { text, _ -> action(text) }
+
+    /** Search shares the styled entry dialog; the optional mark toggle is a labeled 48 dp checkbox. */
+    protected fun askSearch(title: String, offerMarks: Boolean, action: (String, Boolean) -> Unit) =
+        textDialog(title, true, if (offerMarks) "התעלמות מניקוד וטעמים" else null, action)
+
+    private fun textDialog(title: String, searching: Boolean, option: String?, action: (String, Boolean) -> Unit) {
         val field = EditText(this).apply {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG
@@ -530,9 +663,23 @@ abstract class TrackedReaderActivity : FragmentActivity() {
                 setStroke(readerDp(1), org.nina.app.ui.Rule.toArgb())
             }
         }
-        val fieldContainer = android.widget.FrameLayout(this).apply {
-            setPadding(readerDp(20), readerDp(4), readerDp(20), readerDp(16))
+        val toggle = option?.let { label -> android.widget.CheckBox(this).apply {
+            text = label
+            isChecked = true
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            typeface = FontCatalog.androidTypeface(this@TrackedReaderActivity, FontCatalog.defaultUiFont)
+            setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextColor(org.nina.app.ui.Ink.toArgb())
+            buttonTintList = android.content.res.ColorStateList.valueOf(org.nina.app.ui.Ink.toArgb())
+            minimumHeight = readerDp(48)
+        } }
+        val fieldContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(readerDp(20), readerDp(4), readerDp(20), readerDp(12))
             addView(field)
+            toggle?.let { addView(it, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = readerDp(8) }) }
         }
         val dialog = AlertDialog.Builder(this).setCustomTitle(readerDialogTitle(title))
             .setView(fieldContainer)
@@ -542,7 +689,7 @@ abstract class TrackedReaderActivity : FragmentActivity() {
         styleReaderDialog(dialog)
         val submit = {
             val text = field.text.toString()
-            if (!searching || text.isNotBlank()) { dialog.dismiss(); action(text) }
+            if (!searching || text.isNotBlank()) { dialog.dismiss(); action(if (searching) text.trim() else text, toggle?.isChecked ?: true) }
         }
         val confirm = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
         confirm.setOnClickListener { submit() }
@@ -618,7 +765,7 @@ abstract class TrackedReaderActivity : FragmentActivity() {
         isAccessibilityHeading = true
     }
 
-    private fun styleReaderDialog(dialog: AlertDialog) {
+    protected fun styleReaderDialog(dialog: AlertDialog) {
         dialog.window?.apply {
             decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
             setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {

@@ -167,31 +167,52 @@ class TextReaderActivity : TrackedReaderActivity() {
     private fun goTo(raw: String, remember: Boolean = true) {
         val data = runCatching { JSONObject(raw) }.getOrNull() ?: return
         pinnedAnchor = data.takeIf { it.has("start") }
-        if (remember && currentLocator.isNotBlank()) history.addLast(currentLocator)
+        if (remember && currentLocator.isNotBlank()) { history.addLast(currentLocator); hasReturnPoint = true }
         activity()
         if (data.has("start")) web.evaluateJavascript("ninaGo(${data.optInt("start")},${data.optInt("end", data.optInt("start") + 1)})", null)
         else web.evaluateJavascript("window.scrollTo(0,${data.optDouble("scroll", 0.0).coerceAtLeast(0.0)})", null)
     }
-    override fun returnFromNavigation(): Boolean = history.removeLastOrNull()?.let { goTo(it, false); true } ?: false
+    override fun returnFromNavigation(): Boolean = history.removeLastOrNull()?.let {
+        hasReturnPoint = history.isNotEmpty(); goTo(it, false); true
+    } ?: false
+
+    private fun savedStart(locator: String) = runCatching { JSONObject(locator) }.getOrNull()
+        ?.takeIf { it.has("start") }?.optInt("start")
+
+    /** A bookmark matches when its anchor lies within the first lines of the visible passage. */
+    override fun sameLocation(saved: String, current: String): Boolean {
+        val a = savedStart(saved) ?: return false
+        val b = savedStart(current) ?: return false
+        return kotlin.math.abs(a - b) <= 120
+    }
+
+    override fun locationLabel(locator: String) = runCatching { JSONObject(locator) }.getOrNull()?.let { saved ->
+        when {
+            saved.has("progression") -> "${(saved.optDouble("progression") * 100).roundToInt()}%"
+            saved.has("start") && domText.isNotEmpty() -> "${(saved.optInt("start") * 100.0 / domText.length).roundToInt()}%"
+            else -> null
+        }
+    }
+
+    override fun annotationsChanged() = refreshHighlights()
 
     override fun openSavedLocator(locator: String) = goTo(locator)
 
     override fun showReaderMenu() {
-        val navigationOrigin = currentLocator
-        showReaderSheet(book?.title ?: "קריאה", "${(progression * 100).roundToInt()}% מהספר",
-            navigation = { dismiss ->
-                ReaderJumpControl(current = (progression * 100).roundToInt(), total = 100, label = "אחוז",
-                    onPreviewJump = { jumpToProgress(it, remember = false) },
-                    onConfirmedJump = { percent ->
-                        dismiss()
-                        if (navigationOrigin.isNotBlank()) history.addLast(navigationOrigin)
-                        jumpToProgress(percent, remember = false)
-                    }, enabled = pageLoaded && domText.isNotEmpty(), min = 0)
-                ReaderPrimaryTools(dismiss, ::searchDialog, if (document?.headings?.isNotEmpty() == true) ::contentsDialog else null)
-            }) { dismiss ->
-            readerAppearance()
-            ReaderSecondaryTools(::displaySettings)
-        }
+        var menuOrigin: String? = currentLocator.takeIf { it.isNotBlank() }
+        val hasContents = document?.headings?.isNotEmpty() == true
+        showReaderMenuSheet(::searchDialog, location = { dismiss, returnAction ->
+            // Every jump from one menu opening returns to where the reader opened it.
+            val jump = { percent: Int ->
+                menuOrigin?.let { origin -> history.addLast(origin); hasReturnPoint = true; menuOrigin = null }
+                jumpToProgress(percent, remember = false)
+            }
+            ReaderJumpControl(current = (progression * 100).roundToInt(), total = 100, label = "אחוז",
+                onPreviewJump = jump, onConfirmedJump = { dismiss(); jump(it) },
+                enabled = pageLoaded && domText.isNotEmpty(), min = 0, trailing = returnAction)
+        }, quick = { readerAppearance() }, tools = {
+            readerTools(if (hasContents) ::contentsDialog else null, "מראה הטקסט", ::displaySettings)
+        })
     }
 
     private fun displaySettings() {
@@ -201,14 +222,15 @@ class TextReaderActivity : TrackedReaderActivity() {
                 update { current -> current.mergeReadingAppearanceChange(settings, next) }
             }, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), showReadingMode = false)
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
-            readerTools()
+            bookTools()
         }
     }
 
     @Composable
     private fun readerAppearance() {
         val s by repository.settings.collectAsStateWithLifecycle()
-        org.nina.app.reader.ReaderTextAppearance(FontCatalog.resolve(s.fontFamily).label, s.fontSizeSp.roundToInt(), chooseFont = {
+        org.nina.app.reader.ReaderTextAppearance(FontCatalog.resolve(s.fontFamily).label, s.fontSizeSp.roundToInt(),
+            fontFamily = FontCatalog.composeFamily(FontCatalog.resolve(s.fontFamily).id), chooseFont = {
             showReaderChoices("גופן הקריאה", FontCatalog.choices.map { it.label },
                 FontCatalog.choices.indexOfFirst { it.id == FontCatalog.resolve(s.fontFamily).id }) { i -> update { it.copy(fontFamily = FontCatalog.choices[i].id) } }
         }, decrease = { update { it.copy(fontSizeSp = (it.fontSizeSp - 2).coerceAtLeast(12f)) } },
@@ -222,9 +244,10 @@ class TextReaderActivity : TrackedReaderActivity() {
     }
 
     private fun searchDialog() {
-        askText("חיפוש ללא ניקוד וטעמים") { query ->
+        askSearch("חיפוש בספר", offerMarks = false) { query, _ ->
             val matches = HebrewNormalizer.findAll(domText, query).take(200)
-            if (matches.isEmpty()) toast("לא נמצאו תוצאות") else showRtlListDialog("${matches.size} תוצאות",
+            if (matches.isEmpty()) toast("לא נמצאו תוצאות עבור “$query”") else showRtlListDialog(
+                if (matches.size >= 200) "200 תוצאות ראשונות" else "${matches.size} תוצאות",
                 matches.map { match ->
                     domText.substring((match.start - 24).coerceAtLeast(0), (match.endExclusive + 48).coerceAtMost(domText.length)).replace('\n', ' ')
                 }) { selected ->
@@ -237,14 +260,17 @@ class TextReaderActivity : TrackedReaderActivity() {
     private fun contentsDialog() {
         val headings = document?.headings.orEmpty()
         if (headings.isEmpty()) { toast("אין כותרות בקובץ"); return }
-        showRtlListDialog("תוכן עניינים", headings) { selected ->
-            val start = domText.indexOf(headings[selected])
+        val starts = headings.map { domText.indexOf(it) }
+        val here = savedStart(currentLocator) ?: 0
+        val current = starts.indexOfLast { it in 0..here }
+        showContentsPanel(headings.map { org.nina.app.reader.ReaderContentsEntry(it) }, current) { selected ->
+            val start = starts[selected]
             if (start >= 0) goTo(JSONObject().put("start", start).put("end", start + headings[selected].length).toString())
         }
     }
 
     @Composable
-    private fun readerTools() {
+    private fun bookTools() {
         org.nina.app.reader.ReaderAction("כיוון הטקסט בספר הזה", Icons.Outlined.SwapHoriz, {
             showReaderChoices("כיוון הטקסט בספר הזה", listOf("לפי התוכן", "מימין לשמאל", "משמאל לימין"),
                 listOf("auto", "rtl", "ltr").indexOf(book?.direction)) { i -> lifecycleScope.launch {

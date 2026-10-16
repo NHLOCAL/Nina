@@ -141,9 +141,11 @@ class ReaderMenuTest {
         compose.onNodeWithContentDescription("בחירת מיקום מדויק").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("מיקום בספר").assertIsDisplayed()
         compose.onNodeWithContentDescription("חזרה למסך הקודם").assertIsDisplayed()
-        listOf("חיפוש בספר", "הוספת סימנייה", "הערות וסימניות").forEach { description ->
-            compose.onNodeWithContentDescription(description).performScrollTo().assertIsDisplayed()
+        // Book-level actions live in the fixed top bar; destinations stay in the panel.
+        listOf("חיפוש בספר", "הוספת סימנייה").forEach { description ->
+            compose.onNodeWithContentDescription(description).assertIsDisplayed()
         }
+        compose.onNodeWithContentDescription("הערות וסימניות").performScrollTo().assertIsDisplayed()
         if (hasContents) compose.onNodeWithContentDescription("תוכן עניינים").performScrollTo().assertIsDisplayed()
         else compose.onNodeWithContentDescription("תוכן עניינים").assertDoesNotExist()
         listOf("ניווט", "תצוגה", "עוד").forEach { title ->
@@ -269,17 +271,16 @@ class ReaderMenuTest {
             compose.onNodeWithContentDescription("התאמה לרוחב").assertIsSelected()
             compose.onNodeWithContentDescription("התאמה לעמוד").performScrollTo().performClick().assertIsSelected()
             compose.onNodeWithContentDescription("אפשרויות תצוגה").performScrollTo().assertIsDisplayed()
-            onView(withId(com.google.android.material.R.id.design_bottom_sheet)).check { view, error ->
-                if (error != null) throw error
-                val location = IntArray(2)
-                view.getLocationOnScreen(location)
+            run {
+                val density = context.resources.displayMetrics.density
+                val sheet = compose.onNodeWithTag("reader-sheet").fetchSemanticsNode().boundsInRoot
+                val bar = compose.onNodeWithTag("reader-top-bar").fetchSemanticsNode().boundsInRoot
                 val configuration = context.resources.configuration
                 val maximumFraction = if (configuration.screenHeightDp < 500 || configuration.fontScale >= 1.5f) .88f else .78f
-                assertTrue("Adaptive sheet must retain visible reading context", view.height <= context.resources.displayMetrics.heightPixels * maximumFraction + 2)
-                assertTrue("Reader sheet must stay within the bottom of the screen", location[1] >= context.resources.displayMetrics.heightPixels * .08f)
+                assertTrue("Adaptive sheet must retain visible reading context", sheet.height <= context.resources.displayMetrics.heightPixels * maximumFraction + 2)
+                assertTrue("The page must stay visible between the top bar and the panel", sheet.top - bar.bottom >= 120 * density)
                 if (configuration.screenWidthDp >= 600 && configuration.fontScale <= 1.1f) {
-                    assertTrue("The normal tablet menu must size to its compact content",
-                        view.height <= 340 * context.resources.displayMetrics.density)
+                    assertTrue("The normal tablet menu must size to its compact content", sheet.height <= 340 * density)
                 }
             }
             openExactJump()
@@ -315,10 +316,22 @@ class ReaderMenuTest {
             compose.onNodeWithText(book.title).assertIsDisplayed()
             compose.onNodeWithContentDescription("חזרה למסך הקודם").assertIsDisplayed()
             compose.onNodeWithContentDescription("תוכן עניינים").assertDoesNotExist()
-            compose.onNodeWithText("הוספת סימנייה").performScrollTo().performClick()
+            compose.onNodeWithContentDescription("הוספת סימנייה").performClick()
             compose.waitUntil(5_000) {
                 runBlocking { repository.snapshot() }.annotations.any { it.bookId == book.id && !it.deleted }
             }
+            // The same top-bar action now reflects and removes the bookmark on this page.
+            compose.waitUntil(5_000) { runCatching { compose.onNodeWithContentDescription("הסרת הסימנייה").assertExists() }.isSuccess }
+            compose.onNodeWithContentDescription("הסרת הסימנייה").performClick()
+            compose.waitUntil(5_000) {
+                runBlocking { repository.snapshot() }.annotations.none { it.bookId == book.id && !it.deleted }
+            }
+            compose.waitUntil(5_000) { runCatching { compose.onNodeWithContentDescription("הוספת סימנייה").assertExists() }.isSuccess }
+            compose.onNodeWithContentDescription("הוספת סימנייה").performClick()
+            compose.waitUntil(5_000) {
+                runBlocking { repository.snapshot() }.annotations.any { it.bookId == book.id && !it.deleted }
+            }
+            compose.onNodeWithContentDescription("סגירה וחזרה לקריאה").performClick()
             openMenu(scenario)
             openExactJump()
             compose.onNodeWithContentDescription("מעבר לעמוד").performScrollTo().performTextReplacement("2")

@@ -85,7 +85,8 @@ class ReaderControlsTest {
         } }
         val height = compose.onNodeWithTag("reader-location-control").fetchSemanticsNode().boundsInRoot.height
         val density = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
-        assertTrue("The default position strip must remain compact", height <= 72 * density + 1)
+        // A label row above a full-width rail; both keep 48 dp targets.
+        assertTrue("The default position strip must remain compact", height <= 112 * density + 1)
         compose.onNodeWithContentDescription("מעבר לאחוז").assertDoesNotExist()
         compose.onNodeWithContentDescription("בחירת מיקום מדויק").performClick()
         compose.onNodeWithContentDescription("מעבר לאחוז").performTextReplacement("101")
@@ -108,7 +109,7 @@ class ReaderControlsTest {
         compose.runOnIdle { assertEquals(-1, confirmed); assertEquals(-1, previewed) }
         compose.onNodeWithContentDescription("ביטול המעבר").performClick()
         compose.onNodeWithContentDescription("מעבר לאחוז").assertDoesNotExist()
-        compose.onNodeWithText("20%").assertIsDisplayed()
+        compose.onNodeWithText("20% מהספר").assertIsDisplayed()
         compose.runOnIdle { assertEquals(-1, confirmed); assertEquals(-1, previewed) }
         compose.onNodeWithContentDescription("בחירת מיקום מדויק").performClick()
         compose.onNodeWithContentDescription("מעבר לאחוז").performTextReplacement("25")
@@ -166,16 +167,18 @@ class ReaderControlsTest {
                 LocalDensity provides Density(density.density, 2f)) {
                 NinaTheme {
                     Column(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
-                        ReaderToolRows(listOf(
+                        ReaderActionBar(listOf(
                             ReaderTool("חיפוש", Icons.Outlined.Search, {}),
                             ReaderTool("הוספת סימנייה", Icons.Outlined.BookmarkAdd, {}),
+                            ReaderTool("מראה הטקסט", Icons.Outlined.Search, {}),
+                            ReaderTool("בקרי הקריאה", Icons.Outlined.Search, {}),
                         ))
                         ReaderTextAppearance("נוטו סריף עברי", 24, {}, {}, {})
                     }
                 }
             }
         }
-        listOf("חיפוש", "הוספת סימנייה", "גופן", "הקטנת הטקסט", "הגדלת הטקסט").forEach { label ->
+        listOf("חיפוש", "הוספת סימנייה", "מראה הטקסט", "בקרי הקריאה", "גופן", "הקטנת הטקסט", "הגדלת הטקסט").forEach { label ->
             compose.onNodeWithContentDescription(label).performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         }
     }

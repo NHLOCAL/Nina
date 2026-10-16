@@ -24,6 +24,12 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.TextDecrease
 import androidx.compose.material.icons.outlined.TextIncrease
+import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -58,10 +64,126 @@ import androidx.compose.ui.unit.dp
 import org.nina.app.ui.NinaSlider
 import kotlin.math.roundToInt
 
+/** Book-level actions sit above the page; page-level controls stay in the panel below it. */
+@Composable
+fun ReaderTopBar(title: String, context: String?, onLibrary: () -> Unit, actions: @Composable RowScope.() -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().testTag("reader-top-bar")) {
+        Column(Modifier.windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.statusBars)
+            .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onLibrary, modifier = Modifier.heightIn(min = 48.dp)
+                    .semantics { contentDescription = "חזרה למסך הקודם" },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp)); Text("ספרייה", style = MaterialTheme.typography.labelLarge)
+                }
+                VerticalDivider(Modifier.height(24.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
+                    context?.takeIf { it.isNotBlank() && it != title }?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                actions()
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        }
+    }
+}
+
+/** Icon-over-label destinations: one quiet row, no competing boxes. */
+@Composable
+fun ReaderActionBar(tools: List<ReaderTool>, modifier: Modifier = Modifier) {
+    if (tools.isEmpty()) return
+    BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+        val crowded = LocalConfiguration.current.fontScale >= 1.5f || maxWidth / tools.size < 80.dp
+        val columns = if (crowded) (tools.size + 1) / 2 else tools.size
+        Column {
+            tools.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    row.forEach { tool ->
+                        val foreground = MaterialTheme.colorScheme.onSurface.copy(alpha = if (tool.enabled) 1f else .38f)
+                        Column(Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.small)
+                            .background(if (tool.active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                            .clickable(enabled = tool.enabled, role = Role.Button, onClick = tool.onClick)
+                            .semantics { contentDescription = tool.description; if (tool.active) selected = true }
+                            .heightIn(min = 64.dp).padding(horizontal = 4.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
+                            Icon(tool.icon, null, Modifier.size(24.dp), tint = foreground)
+                            Text(tool.label, style = MaterialTheme.typography.labelMedium, color = foreground,
+                                fontWeight = if (tool.active) FontWeight.SemiBold else FontWeight.Medium,
+                                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+data class ReaderContentsEntry(val title: String, val depth: Int = 0)
+
+/** Contents mark the current section and open scrolled to it. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun ReaderContentsList(entries: List<ReaderContentsEntry>, current: Int, onSelect: (Int) -> Unit) {
+    val currentRow = remember { BringIntoViewRequester() }
+    LaunchedEffect(current) { if (current >= 0) currentRow.bringIntoView() }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("reader-contents")) {
+        entries.forEachIndexed { index, entry ->
+            val here = index == current
+            Row(Modifier.fillMaxWidth().then(if (here) Modifier.bringIntoViewRequester(currentRow) else Modifier)
+                .background(if (here) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent)
+                .clickable(role = Role.Button) { onSelect(index) }
+                .semantics { if (here) { selected = true; stateDescription = "המיקום הנוכחי" } }
+                .heightIn(min = 48.dp).height(IntrinsicSize.Min),
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(3.dp).fillMaxHeight().background(if (here) MaterialTheme.colorScheme.primary else Color.Transparent))
+                Text(entry.title, Modifier.weight(1f).padding(start = (17 + 16 * entry.depth.coerceAtMost(4)).dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                    textAlign = TextAlign.Right, fontWeight = if (here) FontWeight.SemiBold else if (entry.depth == 0) FontWeight.Medium else FontWeight.Normal,
+                    color = if (entry.depth == 0 || here) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                if (here) Text("כאן", Modifier.padding(end = 16.dp), style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (index < entries.lastIndex && entries[index + 1].depth == 0)
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        }
+    }
+}
+
+/** A quiet single-choice row used for filters and modes inside reader panels. */
+@Composable
+internal fun ReaderSegments(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Surface(shape = MaterialTheme.shapes.small, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup()) {
+            options.forEachIndexed { index, label ->
+                if (index > 0) VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                val active = index == selected
+                Box(Modifier.weight(1f).fillMaxHeight()
+                    .background(if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                    .selectable(active, role = Role.RadioButton, onClick = { onSelect(index) })
+                    .heightIn(min = 44.dp).padding(horizontal = 6.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    Text(label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
 /** The visual controls stay quiet while the complete row remains a 48 dp touch target. */
 @Composable
 fun ReaderAction(label: String, icon: ImageVector, onClick: () -> Unit, subtitle: String? = null,
-    enabled: Boolean = true, modifier: Modifier = Modifier, active: Boolean = false) {
+    enabled: Boolean = true, modifier: Modifier = Modifier, active: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null) {
     val foreground = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .38f)
     Row(modifier.fillMaxWidth()
         .background(if (active) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent)
@@ -79,16 +201,7 @@ fun ReaderAction(label: String, icon: ImageVector, onClick: () -> Unit, subtitle
             }
         }
         if (active) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = foreground)
-    }
-}
-
-@Composable
-fun ReaderQuickAction(label: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    TextButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-        Icon(icon, null, Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(label, style = MaterialTheme.typography.bodyMedium)
+        trailing?.invoke()
     }
 }
 
@@ -134,9 +247,11 @@ fun ReaderToolRows(tools: List<ReaderTool>) {
 }
 
 /** A thin position rail is always visible; exact entry is an explicit, staged action. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReaderJumpControl(current: Int, total: Int, label: String, onPreviewJump: (Int) -> Unit,
-    onConfirmedJump: (Int) -> Unit, enabled: Boolean = true, min: Int = 1) {
+    onConfirmedJump: (Int) -> Unit, enabled: Boolean = true, min: Int = 1,
+    trailing: (@Composable () -> Unit)? = null) {
     val upper = total.coerceAtLeast(min)
     var position by remember(current, upper) { mutableIntStateOf(current.coerceIn(min, upper)) }
     var editing by remember { mutableStateOf(false) }
@@ -146,7 +261,7 @@ fun ReaderJumpControl(current: Int, total: Int, label: String, onPreviewJump: (I
     val focusRequester = remember { FocusRequester() }
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val location = if (label == "אחוז") "$position%" else "$label $position מתוך $upper"
+    val location = if (label == "אחוז") "$position% מהספר" else "$label $position מתוך $upper"
     val leaveEditor = { editing = false; focus.clearFocus(); keyboard?.hide(); Unit }
     val confirm = { if (valid) { leaveEditor(); onConfirmedJump(number!!) }; Unit }
     LaunchedEffect(editing) { if (editing) focusRequester.requestFocus() }
@@ -207,23 +322,22 @@ fun ReaderJumpControl(current: Int, total: Int, label: String, onPreviewJump: (I
                     .semantics { contentDescription = "בחירת מיקום מדויק"; stateDescription = location }
                     .padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(location, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                    Icon(Icons.Outlined.Edit, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(location, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface)
+                    Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            val rail: @Composable (Modifier) -> Unit = { modifier ->
+            Column {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.Center) {
+                    positionLabel()
+                    trailing?.invoke()
+                }
                 NinaSlider(value = position.toFloat(), onValueChange = { position = it.roundToInt() },
                     onValueChangeFinished = { if (enabled) onPreviewJump(position) }, enabled = enabled && upper > min,
                     valueRange = min.toFloat()..upper.coerceAtLeast(min + 1).toFloat(),
-                    modifier = modifier.heightIn(min = 48.dp).semantics { contentDescription = "מיקום בספר"; stateDescription = location })
-            }
-            if (LocalConfiguration.current.fontScale >= 1.5f && maxWidth < 480.dp) Column {
-                positionLabel()
-                rail(Modifier.fillMaxWidth())
-            } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                positionLabel()
-                rail(Modifier.weight(1f))
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .semantics { contentDescription = "מיקום בספר"; stateDescription = location })
             }
         }
     }
@@ -231,16 +345,18 @@ fun ReaderJumpControl(current: Int, total: Int, label: String, onPreviewJump: (I
 
 @Composable
 fun ReaderTextAppearance(font: String, size: Int, chooseFont: () -> Unit, decrease: () -> Unit, increase: () -> Unit,
-    enabled: Boolean = true) {
+    enabled: Boolean = true, fontFamily: FontFamily? = null) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         val stacked = LocalConfiguration.current.fontScale >= 1.5f || maxWidth < 280.dp
         val fontButton: @Composable (Modifier) -> Unit = { modifier ->
             Row(modifier.heightIn(min = 48.dp).clickable(enabled = enabled, role = Role.Button, onClick = chooseFont)
                 .semantics { contentDescription = "גופן" }.padding(end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(font, style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .38f))
-                Icon(Icons.Outlined.ExpandMore, null, Modifier.size(16.dp))
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else .38f)
+                Icon(Icons.Outlined.TextFields, null, Modifier.size(20.dp), tint = tint)
+                Text(font, style = MaterialTheme.typography.bodyLarge, fontFamily = fontFamily, color = tint,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Icon(Icons.Outlined.ExpandMore, null, Modifier.size(18.dp), tint = tint)
             }
         }
         val sizeControls: @Composable () -> Unit = {
@@ -316,39 +432,36 @@ internal fun ReaderSheetContent(title: String, subtitle: String, dismiss: () -> 
     footer: (@Composable (() -> Unit) -> Unit)?,
     navigation: (@Composable (() -> Unit) -> Unit)?,
     onBack: (() -> Unit)? = null,
-    backDescription: String = "חזרה בתפריט",
+    showHeader: Boolean = true,
     scrollState: ScrollState = rememberScrollState(),
     maxHeight: Dp = Dp.Infinity,
     content: @Composable ColumnScope.(() -> Unit) -> Unit) {
     val shortLandscape = LocalConfiguration.current.screenHeightDp < 500
-    Surface(shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)) {
+    Surface(shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), modifier = Modifier.testTag("reader-sheet")) {
         Column(Modifier.fillMaxWidth().heightIn(max = maxHeight).navigationBarsPadding().imePadding()) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                if (onBack != null) {
-                    if (backDescription == "חזרה למסך הקודם") TextButton(onClick = onBack,
-                        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = backDescription },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, Modifier.size(20.dp))
-                        Spacer(Modifier.width(6.dp)); Text("ספרייה", style = MaterialTheme.typography.labelLarge)
-                    } else IconButton(onClick = onBack, modifier = Modifier.size(48.dp)
-                        .semantics { contentDescription = backDescription }) {
+            if (showHeader) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.size(48.dp)
+                        .semantics { contentDescription = "חזרה בתפריט" }) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, Modifier.size(20.dp))
                     }
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                        maxLines = if (shortLandscape) 1 else 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(horizontal = if (onBack == null) 12.dp else 4.dp).semantics { heading() })
+                    TextButton(onClick = dismiss, modifier = Modifier.heightIn(min = 48.dp)
+                        .semantics { contentDescription = "סגירה וחזרה לקריאה" }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                        Text("לקריאה", style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.width(6.dp))
+                        Icon(Icons.Outlined.Close, null, Modifier.size(18.dp))
+                    }
                 }
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
-                    maxLines = if (shortLandscape) 1 else 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() })
-                TextButton(onClick = dismiss, modifier = Modifier.heightIn(min = 48.dp)
-                    .semantics { contentDescription = "סגירה וחזרה לקריאה" }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-                    Text("לקריאה", style = MaterialTheme.typography.bodyMedium)
-                    Spacer(Modifier.width(4.dp))
-                    Icon(Icons.Outlined.Close, null, Modifier.size(18.dp))
-                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(scrollState).padding(bottom = 4.dp)) {
-                if (navigation == null && subtitle.isNotBlank()) Text(subtitle, Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(scrollState)
+                .padding(top = if (showHeader) 0.dp else 4.dp, bottom = 4.dp)) {
+                if (navigation == null && subtitle.isNotBlank()) Text(subtitle, Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 navigation?.invoke(dismiss)
                 content(dismiss)

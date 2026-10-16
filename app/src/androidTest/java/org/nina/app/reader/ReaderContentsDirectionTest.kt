@@ -3,14 +3,17 @@ package org.nina.app.reader
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
-import android.view.View
-import android.widget.ListView
-import android.widget.TextView
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
-import androidx.test.espresso.Espresso.onView
-import androidx.test.espresso.action.ViewActions.swipeUp
-import androidx.test.espresso.matcher.RootMatchers.isDialog
-import androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -18,6 +21,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.nina.app.NinaApplication
@@ -28,6 +32,7 @@ import org.nina.core.FileSource
 
 @RunWith(AndroidJUnit4::class)
 class ReaderContentsDirectionTest {
+    @get:Rule val compose = createEmptyComposeRule()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val repository get() = (context.applicationContext as NinaApplication).repository
@@ -51,27 +56,18 @@ class ReaderContentsDirectionTest {
         }
     }
 
-    /** Verify the very first visible rows before any scroll or row recycling. */
-    private fun assertContentsRows(expected: List<String>, firstOpening: Boolean) {
-        onView(isAssignableFrom(ListView::class.java)).inRoot(isDialog()).check { view, error ->
-            if (error != null) throw error
-            val list = view as ListView
-            assertEquals(View.LAYOUT_DIRECTION_RTL, list.layoutDirection)
-            assertEquals(View.TEXT_ALIGNMENT_VIEW_START, list.textAlignment)
-            if (firstOpening) assertEquals("Contents must begin with the first entry", 0, list.firstVisiblePosition)
-            else assertTrue("The long contents list must actually scroll", list.firstVisiblePosition > 0)
-            assertTrue("Contents rows must be visible", list.childCount > 0)
-            for (index in 0 until list.childCount) {
-                val row = list.getChildAt(index).findViewById<TextView>(android.R.id.text1)
-                assertEquals(expected[list.firstVisiblePosition + index], row.text.toString())
-                assertEquals(View.LAYOUT_DIRECTION_RTL, row.layoutDirection)
-                assertEquals(View.TEXT_ALIGNMENT_VIEW_START, row.textAlignment)
-                val textLayout = requireNotNull(row.layout)
-                val rightEdge = row.width - row.compoundPaddingRight
-                val drawnRight = textLayout.getLineRight(0) + row.compoundPaddingLeft
-                assertEquals("Text must start at the right edge on first paint, including English titles",
-                    rightEdge.toFloat(), drawnRight, 2f)
-            }
+    /** Every title is reachable and starts at the right edge, including English titles. */
+    private fun assertContentsRows(expected: List<String>, current: String) {
+        compose.waitUntil(5_000) { runCatching { compose.onNodeWithTag("reader-contents").assertIsDisplayed() }.isSuccess }
+        compose.onNodeWithText(current).performScrollTo().assertIsDisplayed()
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "המיקום הנוכחי")).assertIsSelected()
+        expected.forEach { title ->
+            val node = compose.onNodeWithText(title).performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+            val layout = layouts.single()
+            assertEquals("$title must keep its original order", title, layout.layoutInput.text.text)
+            assertEquals("$title must start at the right edge", layout.size.width.toFloat(), layout.getLineRight(0), 2f)
         }
     }
 
@@ -84,7 +80,7 @@ class ReaderContentsDirectionTest {
         try {
             awaitReaderReady(scenario, "navigator")
             openContents(scenario)
-            assertContentsRows(listOf("פרק ראשון"), firstOpening = true)
+            assertContentsRows(listOf("פרק ראשון"), current = "פרק ראשון")
         } finally {
             scenario.close()
             runBlocking { repository.removeBook(book.id) }
@@ -111,10 +107,16 @@ class ReaderContentsDirectionTest {
         val scenario = ActivityScenario.launch<TextReaderActivity>(Intent(context, TextReaderActivity::class.java).putExtra("bookId", book.id))
         try {
             awaitReaderReady(scenario, "document")
+            // The current section is resolved against the rendered text.
+            compose.waitUntil(20_000) {
+                var loaded = false
+                scenario.onActivity { activity ->
+                    loaded = (TextReaderActivity::class.java.getDeclaredField("domText").apply { isAccessible = true }.get(activity) as String).isNotEmpty()
+                }
+                loaded
+            }
             openContents(scenario)
-            assertContentsRows(headings, firstOpening = true)
-            onView(isAssignableFrom(ListView::class.java)).inRoot(isDialog()).perform(swipeUp())
-            assertContentsRows(headings, firstOpening = false)
+            assertContentsRows(headings, current = headings.first())
         } finally {
             scenario.close()
             runBlocking { repository.removeBook(book.id) }

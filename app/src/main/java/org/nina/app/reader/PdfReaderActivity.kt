@@ -7,8 +7,6 @@ import android.graphics.RectF
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
-import android.widget.CheckBox
-import android.widget.EditText
 import android.widget.LinearLayout
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
@@ -224,26 +222,45 @@ class PdfReaderActivity : TrackedReaderActivity() {
     override fun returnFromNavigation(): Boolean {
         if (::pageView.isInitialized && pageView.isCropEditing) { cancelCropEditor(); return true }
         val previous = history.removeLastOrNull() ?: return false
+        hasReturnPoint = history.isNotEmpty()
         restoreView(previous); renderCurrentPage(); return true
+    }
+
+    private fun rememberPosition() {
+        history.addLast(viewPosition())
+        hasReturnPoint = true
     }
 
     override fun openSavedLocator(locator: String) {
         if (locator.isBlank() || pageView.isCropEditing) return
         activity()
-        history.addLast(viewPosition())
+        rememberPosition()
         restoreView(locator)
         renderCurrentPage()
     }
 
+    private fun savedPage(locator: String) = runCatching { JSONObject(locator).optInt("page", -1) }.getOrDefault(-1)
+
+    override fun sameLocation(saved: String, current: String) = savedPage(saved).let { it >= 0 && it == savedPage(current) }
+
+    override fun locationLabel(locator: String) = savedPage(locator).takeIf { it >= 0 }?.let { "עמוד ${it + 1}" }
+
+    override fun annotationsChanged() = reloadAnnotations()
+
     override fun showReaderMenu() {
         if (!::pageView.isInitialized || pageView.isCropEditing) return
         var menuPage by mutableIntStateOf(page + 1)
-        showReaderSheet(book?.title ?: "PDF", navigation = { dismiss ->
+        var menuOrigin: String? = viewPosition()
+        showReaderMenuSheet(::searchDialog, location = { dismiss, returnAction ->
+            // Every jump from one menu opening returns to where the reader opened it.
+            val jump = { target: Int ->
+                menuOrigin?.let { origin -> history.addLast(origin); hasReturnPoint = true; menuOrigin = null }
+                goToPage(target - 1, remember = false)
+            }
             ReaderJumpControl(menuPage, engine.pageCount, "עמוד",
-                onPreviewJump = { menuPage = it; goToPage(it - 1) },
-                onConfirmedJump = { dismiss(); goToPage(it - 1) })
-            ReaderPrimaryTools(dismiss, ::searchDialog)
-        }) { dismiss ->
+                onPreviewJump = { menuPage = it; jump(it) },
+                onConfirmedJump = { dismiss(); jump(it) }, trailing = returnAction)
+        }, quick = {
             ReaderToolRows(listOf(
                 ReaderTool("התאמה לעמוד", Icons.Outlined.FitScreen, {
                     selectedFit = "page"
@@ -251,8 +268,11 @@ class PdfReaderActivity : TrackedReaderActivity() {
                 }, active = selectedFit == "page"),
                 ReaderTool("התאמה לרוחב", Icons.Outlined.WidthFull, ::fitWidth, active = selectedFit == "width")
             ))
-            ReaderSecondaryTools(::displaySettings, "תצוגת PDF")
-        }
+        }, tools = { dismiss ->
+            readerTools(null, "תצוגת PDF", ::displaySettings, displayIcon = Icons.Outlined.Tune,
+                extra = ReaderTool("חיתוך שוליים", Icons.Outlined.Crop, { dismiss(); cropDialog() },
+                    active = appearance.croppedPercent > 0))
+        })
     }
 
     private fun displaySettings() {
@@ -273,9 +293,9 @@ class PdfReaderActivity : TrackedReaderActivity() {
         }
     }
 
-    private fun goToPage(target: Int) {
+    private fun goToPage(target: Int, remember: Boolean = true) {
         if (target !in 0 until engine.pageCount || target == page) return
-        activity(); history.addLast(viewPosition()); page = target
+        activity(); if (remember) rememberPosition(); page = target
         pageView.panX = 0f; pageView.panY = 0f; renderCurrentPage()
     }
 
@@ -463,23 +483,31 @@ class PdfReaderActivity : TrackedReaderActivity() {
         }
     }
 
+    /** One sheet shows the chosen passage with every action on the same level. */
     private fun selectText(start: Int, end: Int) {
         activity()
         lifecycleScope.launch { runCatching {
             val selection = engine.selection(page, start, end)
-            if (selection.quote.isBlank()) { toast("אין טקסט בנקודת הבחירה"); return@runCatching }
+            if (selection.quote.isBlank()) { toast("אין טקסט בנקודת הבחירה"); pageView.clearSelection(); return@runCatching }
             val locator = viewPosition(selection.rectangles)
-            AlertDialog.Builder(this@PdfReaderActivity).setTitle("טקסט שנבחר")
-                .setMessage(selection.quote.take(2000))
-                .setPositiveButton("העתקה") { _, _ -> copyText(selection.quote); pageView.clearSelection() }
-                .setNeutralButton("הדגשה / הערה") { _, _ -> AlertDialog.Builder(this@PdfReaderActivity)
-                    .setItems(arrayOf("הדגשה", "הערה", "שיתוף הטקסט", "פתיחה באפליקציה")) { _, option -> when (option) {
-                        0 -> saveAnnotation(AnnotationType.HIGHLIGHT, selection.quote, locator = locator) { reloadAnnotations() }
-                        1 -> askText("הערה") { note -> saveAnnotation(AnnotationType.NOTE, selection.quote, note, locator) { reloadAnnotations() } }
-                        2 -> shareText(selection.quote)
-                        3 -> externalTextAction(selection.quote)
-                    }; pageView.clearSelection() }.show() }
-                .setNegativeButton("ביטול") { _, _ -> pageView.clearSelection() }.show()
+            showReaderSheet("טקסט שנבחר", onClosed = { pageView.clearSelection() }) { dismiss ->
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.small,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(selection.quote.take(2000), Modifier.padding(12.dp), style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 6, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                ReaderActionBar(listOf(
+                    ReaderTool("הדגשה", Icons.Outlined.BorderColor, {
+                        dismiss(); saveAnnotation(AnnotationType.HIGHLIGHT, selection.quote, locator = locator, message = "ההדגשה נשמרה")
+                    }),
+                    ReaderTool("הערה", Icons.Outlined.EditNote, {
+                        dismiss(); askText("הערה") { note -> saveAnnotation(AnnotationType.NOTE, selection.quote, note, locator) }
+                    }),
+                    ReaderTool("העתקה", Icons.Outlined.ContentCopy, { dismiss(); copyText(selection.quote) }),
+                    ReaderTool("שיתוף", Icons.Outlined.Share, { dismiss(); shareText(selection.quote) }),
+                    ReaderTool("פתיחה באפליקציה", Icons.Outlined.OpenInNew, { dismiss(); externalTextAction(selection.quote) }),
+                ))
+            }
         }.onFailure { showError(it) } }
     }
 
@@ -489,22 +517,19 @@ class PdfReaderActivity : TrackedReaderActivity() {
     } }
 
     private fun searchDialog() {
-        val field = EditText(this)
-        val ignore = CheckBox(this).apply { text = "התעלמות מניקוד וטעמים"; isChecked = true }
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(field); addView(ignore) }
-        AlertDialog.Builder(this).setTitle("חיפוש PDF").setView(layout).setPositiveButton("חיפוש") { _, _ ->
-            val query = field.text.toString().trim(); if (query.isBlank()) return@setPositiveButton
+        askSearch("חיפוש במסמך", offerMarks = true) { query, ignoreMarks ->
             searchJob?.cancel()
-            val busy = AlertDialog.Builder(this).setTitle("חיפוש במסמך").setMessage("מחפש בכל עמודי המסמך. אפשר לבטל ולהמשיך לקרוא")
+            val busy = AlertDialog.Builder(this).setTitle("מחפש במסמך").setMessage("החיפוש עובר על כל העמודים. אפשר לבטל ולהמשיך לקרוא")
                 .setNegativeButton("ביטול") { _, _ -> searchJob?.cancel() }.create()
-            busy.setOnCancelListener { searchJob?.cancel() }; busy.show()
+            busy.setOnCancelListener { searchJob?.cancel() }; busy.show(); styleReaderDialog(busy)
             searchJob = lifecycleScope.launch {
                 try {
-                    val results = engine.search(query, ignore.isChecked)
+                    val results = engine.search(query, ignoreMarks)
                     busy.dismiss()
-                    if (results.isEmpty()) toast("לא נמצאו תוצאות בשכבת הטקסט") else showRtlListDialog("תוצאות (עד 500)",
+                    if (results.isEmpty()) toast("לא נמצאו תוצאות בשכבת הטקסט עבור “$query”") else showRtlListDialog(
+                        if (results.size >= 500) "500 תוצאות ראשונות" else "${results.size} תוצאות",
                         results.map { "עמוד ${it.page + 1}: ${it.quote}" }) { index ->
-                            activity(); history.addLast(viewPosition()); pendingHit = results[index]; page = results[index].page
+                            activity(); rememberPosition(); pendingHit = results[index]; page = results[index].page
                             selectedFit = "page"
                             pageView.zoom = 1f; pageView.panX = 0f; pageView.panY = 0f; renderCurrentPage()
                         }
@@ -512,7 +537,7 @@ class PdfReaderActivity : TrackedReaderActivity() {
                 catch (error: Throwable) { showError(error) }
                 finally { busy.dismiss() }
             }
-        }.setNegativeButton("ביטול", null).show()
+        }
     }
 
     override fun onDestroy() {
