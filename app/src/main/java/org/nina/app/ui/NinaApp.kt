@@ -17,6 +17,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.res.painterResource
+import org.nina.app.R
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -136,6 +138,8 @@ val LocalCompactHeight = staticCompositionLocalOf { false }
     Row(Modifier.fillMaxHeight()) {
         Column(Modifier.width(96.dp).fillMaxHeight().padding(horizontal = 8.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
+            NinaBrand(56.dp)
+            Spacer(Modifier.height(8.dp))
             Text("נינה", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Text("מקום לקרוא", style = MaterialTheme.typography.labelSmall, color = Quiet)
             Spacer(Modifier.height(32.dp))
@@ -201,6 +205,11 @@ val LocalCompactHeight = staticCompositionLocalOf { false }
     }
 }
 
+/** The artwork is decorative when the adjacent heading already names the screen. */
+@Composable private fun NinaBrand(size: Dp) {
+    Image(painterResource(R.drawable.nina_brand), null, Modifier.size(size), contentScale = ContentScale.Fit)
+}
+
 /** One contextual heading/action row; it replaces each screen's old heading. */
 @Composable internal fun AppToolbar(title: String, titleExpands: Boolean = true,
     navigation: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
@@ -208,6 +217,7 @@ val LocalCompactHeight = staticCompositionLocalOf { false }
     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = if (compact) 2.dp else 12.dp).heightIn(min = if (compact) 48.dp else 56.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         navigation?.invoke()
+        if (navigation == null && LocalConfiguration.current.screenWidthDp < 600 && LocalDensity.current.fontScale < 1.5f) NinaBrand(if (compact) 32.dp else 40.dp)
         Text(title, style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold,
             modifier = (if (titleExpands) Modifier.weight(1f) else Modifier).semantics { heading() })
         actions()
@@ -276,7 +286,7 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
     if (!loaded) { Box(Modifier.fillMaxSize().testTag("library-loading")); return }
     if (allBooks.isEmpty()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Icon(Icons.AutoMirrored.Outlined.MenuBook, null, Modifier.size(76.dp), tint = Ink)
+            NinaBrand(112.dp)
             Text("אין ספרים בספרייה", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 24.dp, bottom = 12.dp))
             Text("בחרו קובץ EPUB, PDF, TXT או DOCX, או תיקייה לסריקה", style = MaterialTheme.typography.bodyLarge, color = Quiet)
             Button(onClick = onAdd, modifier = Modifier.padding(top = 20.dp).heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)) { Icon(Icons.Outlined.Add, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text("הוספת הספר הראשון") }
