@@ -124,7 +124,7 @@ val LocalCompactHeight = staticCompositionLocalOf { false }
         }, confirmButton = {}, dismissButton = { TextButton(onClick = { addMenu = false }) { Text("סגירה") } })
         incoming?.let { backup -> AlertDialog(onDismissRequest = { if (!restoring) activity.dismissBackup() }, title = { Text("שחזור גיבוי") }, text = { Column {
             Text("הגיבוי נבדק ונמצא תקין. הוא כולל ${backup.snapshot.books.size} ספרים, ${backup.snapshot.sessions.size} מפגשים, ${backup.snapshot.annotations.count { !it.deleted }} הערות ו-${backup.attachments.size} קובצי ספרים או כריכות.\n\nמיזוג שומר גם את המידע הקיים ומונע כפילויות. שחזור מלא מחליף את המידע המקומי, לאחר שמירת נקודת שחזור במכשיר")
-            if (restoring) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 16.dp), color = Ink)
+            if (restoring) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 16.dp), color = MaterialTheme.colorScheme.primary)
         } }, confirmButton = { Button(enabled = !restoring, onClick = { activity.restore(false) }) { Text("מיזוג נתונים") } }, dismissButton = {
             Row { TextButton(enabled = !restoring, onClick = { activity.dismissBackup() }) { Text("ביטול") }; TextButton(enabled = !restoring, onClick = { activity.restore(true) }) { Text("שחזור מלא") } }
         }) }
@@ -136,12 +136,13 @@ val LocalCompactHeight = staticCompositionLocalOf { false }
     Row(Modifier.fillMaxHeight()) {
         Column(Modifier.width(96.dp).fillMaxHeight().padding(horizontal = 8.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("נינה", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text("נינה", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Text("מקום לקרוא", style = MaterialTheme.typography.labelSmall, color = Quiet)
             Spacer(Modifier.height(32.dp))
             destinations.forEachIndexed { index, destination ->
                 val active = selected == index
-                Surface(color = if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, contentColor = Ink,
+                Surface(color = if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, contentColor = if (active) MaterialTheme.colorScheme.onPrimaryContainer else Ink,
+                    border = if (active) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
                     shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
                     Column(Modifier.selectable(active, role = Role.Tab, onClick = { onSelect(index) })
                         .fillMaxWidth().heightIn(min = 72.dp).padding(vertical = 12.dp),
@@ -170,6 +171,8 @@ val LocalCompactHeight = staticCompositionLocalOf { false }
                         .padding(horizontal = 6.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Surface(color = if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                            contentColor = if (active) MaterialTheme.colorScheme.onPrimaryContainer else Ink,
+                            border = if (active) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
                             shape = MaterialTheme.shapes.small) {
                             Box(Modifier.size(width = 48.dp, height = 32.dp), contentAlignment = Alignment.Center) {
                                 Icon(destination.icon, null, Modifier.size(24.dp))
@@ -382,7 +385,7 @@ fun date(value: Long): String = if (value <= 0) "טרם נשמר" else Instant.o
 }
 
 @Composable private fun ContinueReading(book: Book, onOpen: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, border = BorderStroke(1.dp, Ink), shape = MaterialTheme.shapes.medium) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary), shape = MaterialTheme.shapes.medium) {
         Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen)
             .semantics { contentDescription = "המשך קריאה: ${book.title}" }.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {

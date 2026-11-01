@@ -19,14 +19,28 @@ val Ink = Color(0xff181818)
 val Paper = Color.White
 val Quiet = Color(0xff505050)
 val Rule = Color(0xff929292)
-private val palette = lightColorScheme(primary = Ink, onPrimary = Color.White, primaryContainer = Color(0xffe8e8e8), onPrimaryContainer = Ink,
-    secondary = Quiet, onSecondary = Color.White, tertiary = Quiet, onTertiary = Color.White, tertiaryContainer = Color(0xffe8e8e8), onTertiaryContainer = Ink,
-    background = Paper, onBackground = Ink, surface = Paper, onSurface = Ink, surfaceVariant = Color(0xffeeeeee), onSurfaceVariant = Quiet,
-    outline = Rule, outlineVariant = Color(0xffd5d5d5), error = Color(0xff303030), onError = Color.White,
-    secondaryContainer = Color(0xffe8e8e8), onSecondaryContainer = Ink, surfaceContainer = Color(0xfff0f0f0),
-    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xfff6f6f6), surfaceContainerHigh = Color(0xffeaeaea), surfaceContainerHighest = Color(0xffe4e4e4),
-    surfaceDim = Color(0xffdedede), surfaceBright = Color.White,
-    surfaceTint = Ink, inverseSurface = Ink, inverseOnSurface = Paper, inversePrimary = Color(0xffdcdcdc), errorContainer = Color(0xffe0e0e0), onErrorContainer = Ink, scrim = Color.Black)
+// Brand colors follow the supplied fawn icon. Neutral text and explicit state
+// outlines preserve legibility on monochrome and color E Ink displays.
+val Plum = Color(0xff482B47)
+val Bronze = Color(0xff82503B)
+private val palette = lightColorScheme(
+    primary = Plum, onPrimary = Color.White,
+    primaryContainer = Color(0xffE9DEE9), onPrimaryContainer = Plum,
+    secondary = Bronze, onSecondary = Color.White,
+    secondaryContainer = Color(0xffF1E4D9), onSecondaryContainer = Color(0xff442819),
+    tertiary = Color(0xff725515), onTertiary = Color.White,
+    tertiaryContainer = Color(0xffF4E7C5), onTertiaryContainer = Color(0xff3D2D08),
+    background = Paper, onBackground = Ink, surface = Paper, onSurface = Ink,
+    surfaceVariant = Color(0xffF1EBEF), onSurfaceVariant = Quiet,
+    outline = Rule, outlineVariant = Color(0xffC8C0C6),
+    error = Color(0xffA12E32), onError = Color.White,
+    errorContainer = Color(0xffF8E0DF), onErrorContainer = Color(0xff5C1419),
+    surfaceContainer = Color(0xffF4F0F3), surfaceContainerLowest = Paper,
+    surfaceContainerLow = Color(0xffFAF7F3), surfaceContainerHigh = Color(0xffEBE5E9),
+    surfaceContainerHighest = Color(0xffE3DCE1), surfaceDim = Color(0xffDED8DD),
+    surfaceBright = Paper, surfaceTint = Color.Transparent,
+    inverseSurface = Ink, inverseOnSurface = Paper,
+    inversePrimary = Color(0xffDDBBDA), scrim = Color.Black)
 private val interfaceFont = FontCatalog.composeFamily(FontCatalog.defaultUiFont)
 private val type = Typography().let { base -> base.copy(
     displayLarge = base.displayLarge.copy(fontFamily = interfaceFont, letterSpacing = 0.sp, fontSize = 40.sp, lineHeight = 48.sp),

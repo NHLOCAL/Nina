@@ -103,7 +103,7 @@ import org.nina.core.*
         }
         items(groups.entries.sortedByDescending { it.value }) { entry ->
             KeyValue(entry.key, duration(entry.value))
-            LinearProgressIndicator(progress = { (entry.value.toDouble() / (groups.values.maxOrNull() ?: 1L)).toFloat() }, Modifier.fillMaxWidth().height(3.dp), color = Ink, trackColor = MaterialTheme.colorScheme.surfaceVariant)
+            LinearProgressIndicator(progress = { (entry.value.toDouble() / (groups.values.maxOrNull() ?: 1L)).toFloat() }, Modifier.fillMaxWidth().height(3.dp), color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceVariant)
             Spacer(Modifier.height(12.dp))
         }
     }
@@ -285,7 +285,7 @@ private fun conflictPreview(operation: SyncOperation): String {
         Text("מסונכרנים: פרטי ספרים, מיקומים והיסטוריית קריאה. הערות והדגשות לפי ההגדרה שלכם. קובצי ספרים אינם מועלים", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 12.dp))
         KeyValue("פעולות ממתינות", state.pending.toString()); KeyValue("ניסיון אחרון", date(state.lastAttempt ?: 0)); KeyValue("הצלחה אחרונה", date(state.lastSuccess ?: 0))
         state.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 12.dp)) }
-        if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Ink)
+        if (state.working) LinearProgressIndicator(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primary)
         Text("חיבור ל-Drive דורש שירותי Google פעילים במכשיר. הנתונים בענן אינם מוצפנים מקצה לקצה", style = MaterialTheme.typography.bodySmall, color = Quiet, modifier = Modifier.padding(top = 12.dp))
     } }, confirmButton = { Button(enabled = !state.working, onClick = { if (state.connected) activity.drive.sync() else activity.drive.connect() }) { Text(if (state.connected) "סנכרון עכשיו" else "חיבור לחשבון Google") } }, dismissButton = { Row { if (state.connected) TextButton(onClick = { activity.drive.disconnect() }) { Text("ניתוק") }; TextButton(onClick = onDismiss) { Text("סגירה") } } })
 }
